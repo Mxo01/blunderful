@@ -110,7 +110,7 @@ PATH (`brew install gitleaks`).
 Cloudflare Pages builds this repository on every push to `main`, and every pull request gets its
 own preview deployment. Nothing to run by hand.
 
-- Project: `blunderful-chess`, live at <https://blunderful-chess.pages.dev>.
+- Project: `blunderfulchess`, live at <https://blunderfulchess.pages.dev>.
 - Build command `npm run build`, output directory `dist`, `NODE_VERSION=22`.
 - `public/_redirects` carries `/* /index.html 200`, so refreshing `/u/erik/games` serves the app
   instead of a 404.
