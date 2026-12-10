@@ -31,6 +31,11 @@
 	--warning: oklch(0.72 0.14 75);
 	--ring: oklch(0.6 0.09 45);
 
+	/* Board colours, close enough to Lichess to feel familiar. */
+	--board-light: oklch(0.9 0.032 85);
+	--board-dark: oklch(0.66 0.052 62);
+	--board-highlight: oklch(0.87 0.13 85 / 0.7);
+
 	--chart-1: oklch(0.56 0.19 28);
 	--chart-2: oklch(0.48 0.12 155);
 	--chart-3: oklch(0.72 0.14 75);
@@ -63,6 +68,10 @@
 	--danger: oklch(0.68 0.18 28);
 	--warning: oklch(0.8 0.13 80);
 	--ring: oklch(0.7 0.1 45);
+
+	--board-light: oklch(0.63 0.02 85);
+	--board-dark: oklch(0.38 0.032 62);
+	--board-highlight: oklch(0.74 0.13 85 / 0.55);
 
 	--chart-1: oklch(0.66 0.18 28);
 	--chart-2: oklch(0.7 0.14 155);
@@ -128,6 +137,13 @@
 		@apply bg-background text-foreground min-h-dvh font-sans text-sm antialiased;
 	}
 
+	/* Tailwind 4 dropped the pointer cursor on buttons and native buttons use the
+	   arrow, so restore it once here instead of patching every component. */
+	button:not(:disabled),
+	[role="button"]:not([aria-disabled="true"]) {
+		cursor: pointer;
+	}
+
 	h1,
 	h2,
 	h3,
@@ -172,27 +188,32 @@
 	}
 }
 
-/* A warm wash and a barely-there paper grain, so the page reads like a notebook. */
+/* Paper grain, a warm wash and a vermillion glow: only the landing sits on
+   this surface, the app pages stay flat. */
 .landing-surface {
 	background-image:
-		linear-gradient(180deg, oklch(0.62 0.04 45 / 0.04), transparent 900px),
-		linear-gradient(0deg, oklch(0.62 0.04 45 / 0.1), transparent 800px),
+		radial-gradient(110% 62% at 50% -14%, oklch(0.66 0.16 35 / 0.16), transparent 68%),
+		linear-gradient(180deg, oklch(0.62 0.05 45 / 0.05), transparent 760px),
+		linear-gradient(0deg, oklch(0.62 0.08 35 / 0.14), transparent 720px),
 		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E");
 	background-size:
-		100% 900px,
-		100% 800px,
+		100% 100%,
+		100% 760px,
+		100% 720px,
 		180px 180px;
 	background-position:
 		top,
+		top,
 		bottom,
 		top left;
-	background-repeat: no-repeat, no-repeat, repeat;
+	background-repeat: no-repeat, no-repeat, no-repeat, repeat;
 }
 
 .dark .landing-surface {
 	background-image:
-		linear-gradient(180deg, oklch(0.4 0.02 45 / 0.07), transparent 900px),
-		linear-gradient(0deg, oklch(0.4 0.02 45 / 0.22), transparent 800px),
+		radial-gradient(110% 62% at 50% -14%, oklch(0.58 0.17 35 / 0.26), transparent 70%),
+		linear-gradient(180deg, oklch(0.45 0.03 45 / 0.08), transparent 760px),
+		linear-gradient(0deg, oklch(0.5 0.08 35 / 0.2), transparent 720px),
 		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' fill='white' opacity='0.08'/%3E%3C/svg%3E");
 }
 

@@ -3,6 +3,23 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
+const USER_AGENT = "blunderful/0.1 (+https://github.com/Mxo01/blunderful)";
+
+/**
+ * chess.com answers 403 to browser user agents, and a 403 carries no CORS
+ * headers, so the browser sees it as a CORS failure. Every request therefore
+ * goes through a proxy that identifies itself. Locally that is this proxy; in
+ * production it is the Worker in worker/.
+ */
+const chessComProxy = {
+	"/chesscom": {
+		target: "https://api.chess.com/pub",
+		changeOrigin: true,
+		rewrite: (path: string) => path.replace(/^\/chesscom/, ""),
+		headers: { "User-Agent": USER_AGENT }
+	}
+};
+
 export default defineConfig({
 	staged: {
 		"*": "vp check --fix"
@@ -232,12 +249,7 @@ export default defineConfig({
 					"react/purity": "error",
 					"react/set-state-in-render": "error",
 					"react/unsupported-syntax": "warn",
-					"react/only-export-components": [
-						"warn",
-						{
-							allowConstantExport: true
-						}
-					]
+					"react/only-export-components": "off"
 				},
 				plugins: ["react", "jsx-a11y"],
 				env: {
@@ -266,10 +278,29 @@ export default defineConfig({
 		ignorePatterns: []
 	},
 	plugins: lazyPlugins(() => [react(), tailwindcss()]),
-	server: { port: 5173 },
-	preview: { port: 5173 },
+	server: { port: 5173, proxy: chessComProxy },
+	preview: { port: 5173, proxy: chessComProxy },
 	resolve: {
 		alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) }
+	},
+	test: {
+		environment: "happy-dom",
+		setupFiles: ["./src/test/setup.ts"],
+		include: ["src/**/*.test.{ts,tsx}"],
+		css: false,
+		coverage: {
+			provider: "v8",
+			reporter: ["text", "html"],
+			include: ["src/**/*.{ts,tsx}"],
+			exclude: [
+				"src/**/*.test.{ts,tsx}",
+				"src/test/**",
+				"src/components/ui/**",
+				"src/main.tsx",
+				"src/vite-env.d.ts"
+			],
+			thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 }
+		}
 	},
 	build: {
 		rollupOptions: {
@@ -277,6 +308,13 @@ export default defineConfig({
 				manualChunks(id) {
 					if (id.includes("node_modules/recharts") || id.includes("node_modules/d3-")) {
 						return "charts";
+					}
+					if (
+						id.includes("node_modules/react-chessboard") ||
+						id.includes("node_modules/@dnd-kit") ||
+						id.includes("node_modules/chess.js")
+					) {
+						return "board";
 					}
 					return undefined;
 				}
