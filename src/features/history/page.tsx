@@ -98,7 +98,7 @@ export function HistoryPage() {
 							setLimit(PAGE_SIZE);
 						}}
 						placeholder="Opponent…"
-						className="h-8 w-44 pl-8 text-xs"
+						className="h-9 w-44 pl-8 text-base sm:h-8 sm:text-xs"
 					/>
 				</div>
 
