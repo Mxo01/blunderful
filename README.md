@@ -120,10 +120,10 @@ npx wrangler pages deploy dist --project-name blunderful
   100,000 function requests/day with 10 ms of CPU each. This app spends one request per cached
   month plus two per visit.
 
-Not yet verified: Pages Functions run from datacenter IPs, and chess.com may refuse those even
-with a correct `User-Agent`. Check the first deployed fetch before trusting it.
+Verified live: the deployed Function answers `200` with real chess.com JSON. The datacenter IP is
+not a problem; the user agent is, and the Function sets it.
 
-## Where to change what## Where to change what
+## Where to change what
 
 - A new chart: add the pure function to `stats.ts`, render it in `features/dashboard/charts.tsx`,
   wire it in `features/dashboard/page.tsx`.
@@ -143,6 +143,19 @@ with a correct `User-Agent`. Check the first deployed fetch before trusting it.
   while, later visits read the cache.
 - There is no engine in the app by design. Lichess runs it, better and for free.
 
-## Tests
+## Quality
 
-Unit and end-to-end tests are the next slice, tracked separately.
+- **Unit tests**: 32 files, 321 tests, `vp test run --coverage` gated at **100% on statements,
+  branches, functions and lines**. The only exclusions are the vendored shadcn primitives,
+  `main.tsx` and the test helpers.
+- **CI** (`.github/workflows/ci.yml`): on every pull request into `main` it runs the production
+  audit, `vp check`, the coverage gate and the build. Nothing runs on a feature push or on
+  `main`.
+- **Secret scan** (`.github/workflows/gitleaks.yml`): gitleaks with the pinned binary scans every
+  commit on every push and pull request.
+- **Deploy** (`.github/workflows/deploy.yml`): a push to `main` builds and publishes to
+  Cloudflare Pages. It needs two repository secrets:
+  - `CLOUDFLARE_API_TOKEN`, a token with the _Cloudflare Pages: Edit_ permission;
+  - `CLOUDFLARE_ACCOUNT_ID`, the account id shown in the Pages URL.
+
+End-to-end tests (Playwright) are the next slice, tracked separately.
