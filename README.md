@@ -102,6 +102,9 @@ npm run check    # vp check: formatting, lint, type check
 npm run format   # vp fmt --fix
 ```
 
+The git hook runs `vp check` and a gitleaks scan on every commit, so `gitleaks` must be on the
+PATH (`brew install gitleaks`).
+
 ## Deploying
 
 Everything ships on **Cloudflare Pages**, static site and proxy together, on the free plan.
