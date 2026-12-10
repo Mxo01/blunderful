@@ -104,11 +104,12 @@ npm run format   # vp fmt --fix
 
 ## Deploying
 
-Everything ships on **Cloudflare Pages**, static site and proxy together, on the free plan:
+Everything ships on **Cloudflare Pages**, static site and proxy together, on the free plan.
+The project is `blunderful-chess` and the site lives at <https://blunderful-chess.pages.dev>.
 
 ```bash
 npx vp build                 # writes dist/
-npx wrangler pages deploy dist --project-name blunderful
+npx wrangler pages deploy dist --project-name blunderful-chess
 ```
 
 - The SPA routes need a fallback, otherwise a refresh on `/u/erik/games` is a 404:
