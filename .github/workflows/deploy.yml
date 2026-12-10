@@ -18,6 +18,10 @@ permissions:
 jobs:
   deploy:
     name: deploy
+    # Off until someone creates the two secrets below and sets the repository
+    # variable CLOUDFLARE_DEPLOY_ENABLED to "true". Without the switch a merge
+    # would leave a red run on main for a pipeline that is not configured yet.
+    if: ${{ vars.CLOUDFLARE_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -35,8 +39,8 @@ jobs:
       - name: Build
         run: npx vp build
 
-      # Secrets required by this job: CLOUDFLARE_API_TOKEN and
-      # CLOUDFLARE_ACCOUNT_ID. The token needs the "Cloudflare Pages: Edit" scope.
+      # Secrets required by this job: CLOUDFLARE_API_TOKEN (Cloudflare Pages:
+      # Edit) and CLOUDFLARE_ACCOUNT_ID, plus the variable above.
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
