@@ -107,25 +107,19 @@ PATH (`brew install gitleaks`).
 
 ## Deploying
 
-Everything ships on **Cloudflare Pages**, static site and proxy together, on the free plan.
-The project is `blunderful-chess` and the site lives at <https://blunderful-chess.pages.dev>.
+Cloudflare Pages builds this repository on every push to `main`, and every pull request gets its
+own preview deployment. Nothing to run by hand.
 
-```bash
-npx vp build                 # writes dist/
-npx wrangler pages deploy dist --project-name blunderful-chess
-```
+- Project: `blunderful-chess`, live at <https://blunderful-chess.pages.dev>.
+- Build command `npm run build`, output directory `dist`, `NODE_VERSION=22`.
+- `public/_redirects` carries `/* /index.html 200`, so refreshing `/u/erik/games` serves the app
+  instead of a 404.
+- `functions/chesscom/[[path]].ts` answers at `/chesscom/*` on the same origin, so in production
+  there is no CORS at all. The Vite dev proxy does the same job locally.
 
-- The SPA routes need a fallback, otherwise a refresh on `/u/erik/games` is a 404:
-  `public/_redirects` carries `/* /index.html 200`.
-- `functions/chesscom/[[path]].ts` is served at `/chesscom/*` by the same origin, so there is no
-  CORS involved at all in production. Locally the Vite dev proxy plays the same role.
-- `wrangler.toml` points Pages at `dist`.
-- Free plan limits: static assets are free and unlimited, builds 500/month, files 20,000,
-  100,000 function requests/day with 10 ms of CPU each. This app spends one request per cached
-  month plus two per visit.
-
-Verified live: the deployed Function answers `200` with real chess.com JSON. The datacenter IP is
-not a problem; the user agent is, and the Function sets it.
+The repository deliberately has no `wrangler.toml`: when the file exists, Pages reads the build
+settings from it, finds no build command, skips the build and then fails on the missing output
+directory. The build settings live in Cloudflare, not in the repo.
 
 ## Where to change what
 
