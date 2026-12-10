@@ -19,7 +19,11 @@ const badgeVariants = cva(
 	}
 );
 
-function Badge({ className, variant, ...props }: ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+function Badge({
+	className,
+	variant,
+	...props
+}: ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
 	return (
 		<span
 			data-slot="badge"
