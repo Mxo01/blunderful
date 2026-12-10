@@ -1,0 +1,15 @@
+# gitleaks configuration for Blunderful.
+# Extends the default ruleset. The app has no secrets by design: the only
+# credentials it needs are Cloudflare's, and those live in the repository
+# secrets, never in the tree.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known false positives"
+
+paths = [
+	# The two brand marks are public logos, not credentials.
+	'''public/brand/.*\.png$'''
+]

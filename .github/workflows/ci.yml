@@ -1,18 +1,53 @@
-name: ci
+name: CI
 
 on:
   pull_request:
     branches: [main]
 
+# A pull request ref is rewritten on every push, so the run it replaced has
+# nothing left to prove: it is cancelled instead of finishing beside its successor.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   test:
+    name: test
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
           cache: npm
-      - run: npm ci
-      - run: npx vp check
-      - run: npx vp test run --coverage
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Production dependencies only: an advisory in a devDependency does not
+      # ship in the browser bundle.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Format, lint and type check
+        run: npx vp check
+
+      - name: Tests with the coverage gate
+        run: npx vp test run --coverage
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage
+          retention-days: 7
+
+      - name: Build
+        run: npx vp build
