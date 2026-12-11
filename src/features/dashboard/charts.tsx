@@ -13,7 +13,13 @@ import {
 } from "recharts";
 import { ChartFrame, ChartTooltip } from "@/components/app/chart-primitives";
 import { axisProps, gridProps } from "@/components/app/chart-config";
-import type { AccuracyPoint, OpeningRow, RatingPoint, ScoreBucket } from "@/lib/chesscom/stats";
+import type {
+	AccuracyPoint,
+	ComparisonPoint,
+	OpeningRow,
+	RatingPoint,
+	ScoreBucket
+} from "@/lib/chesscom/stats";
 import { formatDayMonth, formatMonthYear, formatPercent } from "@/lib/format";
 
 const percent = (value: number) => formatPercent(value, 0);
@@ -278,6 +284,78 @@ export function AccuracyChart({ points }: { points: AccuracyPoint[] }) {
 						stroke="var(--chart-4)"
 						dot={false}
 						strokeWidth={2}
+						isAnimationActive={false}
+					/>
+				</LineChart>
+			</ResponsiveContainer>
+		</ChartFrame>
+	);
+}
+
+/** Two players on the same axis: one monthly average each. */
+export function CompareChart({
+	points,
+	mineLabel,
+	theirsLabel,
+	format
+}: {
+	points: ComparisonPoint[];
+	mineLabel: string;
+	theirsLabel: string;
+	format?: (value: number) => string;
+}) {
+	const ticks = (value: number) => formatMonthYear(value);
+	const value = (input: number) => (format ? format(input) : String(Math.round(input)));
+
+	return (
+		<ChartFrame>
+			<ResponsiveContainer
+				width="100%"
+				height="100%"
+			>
+				<LineChart
+					data={points}
+					margin={{ top: 6, right: 4, bottom: 0, left: 0 }}
+				>
+					<CartesianGrid {...gridProps} />
+					<XAxis
+						{...axisProps}
+						dataKey="at"
+						tickFormatter={ticks}
+						minTickGap={24}
+					/>
+					<YAxis
+						{...axisProps}
+						domain={["dataMin - 30", "dataMax + 30"]}
+						width={44}
+					/>
+					<Tooltip
+						cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1 }}
+						content={
+							<ChartTooltip
+								format={value}
+								heading={(label) => formatMonthYear(Number(label))}
+							/>
+						}
+					/>
+					<Line
+						type="monotone"
+						dataKey="mine"
+						name={mineLabel}
+						stroke="var(--chart-2)"
+						dot={false}
+						strokeWidth={2}
+						connectNulls
+						isAnimationActive={false}
+					/>
+					<Line
+						type="monotone"
+						dataKey="theirs"
+						name={theirsLabel}
+						stroke="var(--chart-1)"
+						dot={false}
+						strokeWidth={2}
+						connectNulls
 						isAnimationActive={false}
 					/>
 				</LineChart>

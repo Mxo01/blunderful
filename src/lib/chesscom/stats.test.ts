@@ -7,7 +7,10 @@ import {
 	computeKpis,
 	focusTimeClass,
 	hourBuckets,
+	monthlyAccuracy,
+	monthlyRating,
 	openingsBreakdown,
+	pairMonthly,
 	ratingSeries,
 	scoreRate,
 	timePressureBuckets,
@@ -697,6 +700,92 @@ describe("classBreakdown", () => {
 		const result = testSubject([]);
 
 		// THEN
+		expect(result).toEqual([]);
+	});
+});
+
+describe("monthlyRating", () => {
+	it("averages the games of the same month and sorts by month", () => {
+		// GIVEN three games: two in January, one in March
+		const games = [
+			game({ myRating: 1500, playedAt: Date.UTC(2026, 2, 4) }),
+			game({ myRating: 1520, playedAt: Date.UTC(2026, 0, 20) }),
+			game({ myRating: 1501, playedAt: Date.UTC(2026, 0, 2) })
+		];
+		const testSubject = monthlyRating;
+
+		// WHEN the series is built
+		const result = testSubject(games);
+
+		// THEN each month is one average to one decimal, oldest first
+		expect(result).toEqual([
+			{ at: Date.UTC(2026, 0, 1), value: 1510.5 },
+			{ at: Date.UTC(2026, 2, 1), value: 1500 }
+		]);
+	});
+
+	it("returns an empty series for an empty history", () => {
+		// GIVEN no games
+		const testSubject = monthlyRating;
+
+		// WHEN the series is built
+		const result = testSubject([]);
+
+		// THEN there is nothing to plot
+		expect(result).toEqual([]);
+	});
+});
+
+describe("monthlyAccuracy", () => {
+	it("skips the games without an accuracy and averages the rest", () => {
+		// GIVEN one game with accuracy and one without
+		const games = [
+			game({ myAccuracy: 80, playedAt: Date.UTC(2026, 0, 4) }),
+			game({ myAccuracy: 90, playedAt: Date.UTC(2026, 0, 9) }),
+			game({ myAccuracy: null, playedAt: Date.UTC(2026, 0, 12) })
+		];
+		const testSubject = monthlyAccuracy;
+
+		// WHEN the series is built
+		const result = testSubject(games);
+
+		// THEN the month holds the average of the two reported values
+		expect(result).toEqual([{ at: Date.UTC(2026, 0, 1), value: 85 }]);
+	});
+});
+
+describe("pairMonthly", () => {
+	it("keeps the union of the months and carries the last value forward", () => {
+		// GIVEN two players with different months
+		const mine = [
+			{ at: Date.UTC(2026, 0, 1), value: 1500 },
+			{ at: Date.UTC(2026, 1, 1), value: 1520 }
+		];
+		const theirs = [
+			{ at: Date.UTC(2026, 1, 1), value: 1600 },
+			{ at: Date.UTC(2026, 2, 1), value: 1610 }
+		];
+		const testSubject = pairMonthly;
+
+		// WHEN the series are paired
+		const result = testSubject(mine, theirs);
+
+		// THEN every month appears once, sorted, and a missing month repeats the last value
+		expect(result).toEqual([
+			{ at: Date.UTC(2026, 0, 1), mine: 1500, theirs: null },
+			{ at: Date.UTC(2026, 1, 1), mine: 1520, theirs: 1600 },
+			{ at: Date.UTC(2026, 2, 1), mine: 1520, theirs: 1610 }
+		]);
+	});
+
+	it("returns nothing when both sides are empty", () => {
+		// GIVEN two empty series
+		const testSubject = pairMonthly;
+
+		// WHEN they are paired
+		const result = testSubject([], []);
+
+		// THEN there is no month to show
 		expect(result).toEqual([]);
 	});
 });

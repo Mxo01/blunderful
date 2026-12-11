@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router";
 import { Logo } from "@/components/app/logo";
 import { PlayerAvatar } from "@/components/app/player-avatar";
+import { CompareSheet } from "@/features/dashboard/compare";
 import { useTheme } from "@/components/app/theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,21 +113,28 @@ function PlayerHeader({ username, profile, state }: PlayerHeaderProps) {
 				</div>
 			</div>
 
-			<Button
-				variant="outline"
-				size="sm"
-				onClick={() => state.refresh(true)}
-				disabled={state.refreshing || state.status === "loading"}
-			>
-				<RefreshCw
-					className={cn(
-						"size-3.5",
-						(state.refreshing || state.status === "loading") && "animate-spin"
-					)}
-					aria-hidden
+			<div className="flex items-center gap-2">
+				<CompareSheet
+					me={username}
+					games={state.games}
+					defaultScope="all"
 				/>
-				Refresh
-			</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={() => state.refresh(true)}
+					disabled={state.refreshing || state.status === "loading"}
+				>
+					<RefreshCw
+						className={cn(
+							"size-3.5",
+							(state.refreshing || state.status === "loading") && "animate-spin"
+						)}
+						aria-hidden
+					/>
+					Refresh
+				</Button>
+			</div>
 		</div>
 	);
 }

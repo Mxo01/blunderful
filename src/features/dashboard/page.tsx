@@ -120,23 +120,25 @@ export function OverviewPage() {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-1.5">
-				<FilterPill
-					active={filter === "all"}
-					onClick={() => setFilter("all")}
-					label="All"
-					count={counts.all}
-				/>
-				{CLASSES.filter((timeClass) => counts[timeClass] > 0).map((timeClass) => (
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div className="flex flex-wrap items-center gap-1.5">
 					<FilterPill
-						key={timeClass}
-						active={filter === timeClass}
-						onClick={() => setFilter(timeClass)}
-						label={timeClassLabel(timeClass)}
-						count={counts[timeClass]}
-						Icon={TIME_CLASS_ICON[timeClass]}
+						active={filter === "all"}
+						onClick={() => setFilter("all")}
+						label="All"
+						count={counts.all}
 					/>
-				))}
+					{CLASSES.filter((timeClass) => counts[timeClass] > 0).map((timeClass) => (
+						<FilterPill
+							key={timeClass}
+							active={filter === timeClass}
+							onClick={() => setFilter(timeClass)}
+							label={timeClassLabel(timeClass)}
+							count={counts[timeClass]}
+							Icon={TIME_CLASS_ICON[timeClass]}
+						/>
+					))}
+				</div>
 			</div>
 
 			<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

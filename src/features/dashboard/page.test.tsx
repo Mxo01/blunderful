@@ -50,7 +50,7 @@ function StateSwap({ states }: { states: GamesState[] }) {
 	);
 }
 
-function renderOverview(state: GamesState | GamesState[]) {
+function renderOverview(state: GamesState | GamesState[], route = "/u/erik") {
 	const states = Array.isArray(state) ? state : [state];
 	const router = createMemoryRouter(
 		[
@@ -60,7 +60,7 @@ function renderOverview(state: GamesState | GamesState[]) {
 				children: [{ index: true, element: <OverviewPage /> }]
 			}
 		],
-		{ initialEntries: ["/u/erik"] }
+		{ initialEntries: [route] }
 	);
 	return render(
 		<TooltipProvider>

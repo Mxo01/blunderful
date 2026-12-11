@@ -277,6 +277,78 @@ export function hourBuckets(games: Game[]): ScoreBucket[] {
 	return buckets.map((list, hour) => toBucket(String(hour).padStart(2, "0"), list));
 }
 
+export interface MonthlyPoint {
+	at: number;
+	value: number;
+}
+
+function monthlyAverage(games: Game[], pick: (game: Game) => number | null): MonthlyPoint[] {
+	const buckets = new Map<number, { sum: number; count: number }>();
+
+	for (const game of games) {
+		const value = pick(game);
+		if (value === null) continue;
+
+		const date = new Date(game.playedAt);
+		const at = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+		const bucket = buckets.get(at);
+		if (bucket) {
+			bucket.sum += value;
+			bucket.count += 1;
+		} else {
+			buckets.set(at, { sum: value, count: 1 });
+		}
+	}
+
+	return [...buckets.entries()]
+		.sort(([a], [b]) => a - b)
+		.map(([at, bucket]) => ({
+			at,
+			value: Math.round((bucket.sum / bucket.count) * 10) / 10
+		}));
+}
+
+/** One average rating per calendar month, so two players can share an axis. */
+export function monthlyRating(games: Game[]): MonthlyPoint[] {
+	return monthlyAverage(games, (game) => game.myRating);
+}
+
+/** The same shape, for accuracy: only the games chess.com reports it on. */
+export function monthlyAccuracy(games: Game[]): MonthlyPoint[] {
+	return monthlyAverage(games, (game) => game.myAccuracy);
+}
+
+export interface ComparisonPoint {
+	at: number;
+	mine: number | null;
+	theirs: number | null;
+}
+
+/**
+ * Both series on one axis. A month without a game carries the last known value
+ * forward: a rating does not vanish because you took a week off, and without
+ * this the tooltip would show one line on half the points.
+ */
+export function pairMonthly(mine: MonthlyPoint[], theirs: MonthlyPoint[]): ComparisonPoint[] {
+	const months = [
+		...new Set([...mine.map((point) => point.at), ...theirs.map((point) => point.at)])
+	].sort((a, b) => a - b);
+	const mineByMonth = new Map(mine.map((point) => [point.at, point.value]));
+	const theirsByMonth = new Map(theirs.map((point) => [point.at, point.value]));
+
+	let lastMine: number | null = null;
+	let lastTheirs: number | null = null;
+
+	return months.map((at) => {
+		const mineValue = mineByMonth.get(at);
+		const theirsValue = theirsByMonth.get(at);
+		if (mineValue !== undefined) lastMine = mineValue;
+		if (theirsValue !== undefined) lastTheirs = theirsValue;
+
+		return { at, mine: lastMine, theirs: lastTheirs };
+	});
+}
+
 export interface AccuracyPoint {
 	at: number;
 	accuracy: number;
