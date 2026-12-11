@@ -18,7 +18,6 @@ import { useTheme } from "@/components/app/theme";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ClosingCta } from "./closing-cta";
-import { GitHubStars } from "./github-stars";
 import { Preview } from "./preview";
 import { UsernameForm } from "./username-form";
 
@@ -123,27 +122,25 @@ function LandingHeader() {
 					<Logo className="size-6" />
 					<span className="text-base font-semibold tracking-tight">Blunderful</span>
 				</Link>
-				<div className="ml-auto flex items-center gap-1">
-					<GitHubStars />
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						onClick={toggleTheme}
-						aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-					>
-						{theme === "dark" ? (
-							<Sun
-								className="size-4"
-								aria-hidden
-							/>
-						) : (
-							<Moon
-								className="size-4"
-								aria-hidden
-							/>
-						)}
-					</Button>
-				</div>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					className="ml-auto"
+					onClick={toggleTheme}
+					aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+				>
+					{theme === "dark" ? (
+						<Sun
+							className="size-4"
+							aria-hidden
+						/>
+					) : (
+						<Moon
+							className="size-4"
+							aria-hidden
+						/>
+					)}
+				</Button>
 			</div>
 		</header>
 	);

@@ -31,10 +31,13 @@ function useStarCount() {
 	return stars;
 }
 
-/** Without a label it is the header chip: mark, count, star. With one, the count row. */
-export function GitHubStars({ label }: { label?: string }) {
+/**
+ * The closing CTA's GitHub link: mark, visible label, count, gold star. The
+ * count is the only live part, and it lands inside a reserved width so the star
+ * never shifts when it arrives.
+ */
+export function GitHubStars() {
 	const stars = useStarCount();
-	const name = label ?? "Blunderful on GitHub";
 
 	return (
 		<Button
@@ -46,12 +49,10 @@ export function GitHubStars({ label }: { label?: string }) {
 				href={GITHUB_REPO_URL}
 				target="_blank"
 				rel="noreferrer noopener"
-				aria-label={stars === null ? name : `${name}, ${stars} stars`}
+				aria-label={stars === null ? "Star on GitHub" : `Star on GitHub, ${stars} stars`}
 			>
 				<GitHubMark className="size-3.5" />
-				{label ? <span>{label}</span> : null}
-				{/* Mark first, then one metric group with the star glued to the number and
-				    a reserved width so a count that arrives never detaches it. */}
+				<span>Star on GitHub</span>
 				<span
 					className="inline-flex min-w-12 items-center gap-0.5"
 					aria-hidden
