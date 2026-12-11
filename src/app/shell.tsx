@@ -115,7 +115,7 @@ function PlayerHeader({ username, profile, state }: PlayerHeaderProps) {
 
 			<div className="flex items-center gap-2">
 				<CompareSheet
-					me={profile?.username ?? username}
+					me={username}
 					games={state.games}
 					defaultScope="all"
 				/>
