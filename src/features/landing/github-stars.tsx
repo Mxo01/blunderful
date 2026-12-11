@@ -32,10 +32,10 @@ function useStarCount() {
 }
 
 /**
- * The closing CTA's GitHub link: mark and label on the left, then the count and
- * gold star on the right so the button reads as a spread on a wide row and
- * fills the width on a phone. The count is the only live part, and it lands
- * inside a reserved width so the star never shifts when it arrives.
+ * The closing CTA's GitHub link: mark and label, then the count and gold star,
+ * all in the button's own inline flow so the pill fits its content. The count is
+ * the only live part, and it lands inside a reserved width so the star never
+ * shifts when it arrives.
  */
 export function GitHubStars() {
 	const stars = useStarCount();
@@ -45,7 +45,6 @@ export function GitHubStars() {
 			asChild
 			variant="outline"
 			size="sm"
-			className="w-full justify-between sm:w-auto sm:min-w-52"
 		>
 			<a
 				href={GITHUB_REPO_URL}
@@ -53,7 +52,7 @@ export function GitHubStars() {
 				rel="noreferrer noopener"
 				aria-label={stars === null ? "Star on GitHub" : `Star on GitHub, ${stars} stars`}
 			>
-				<span className="inline-flex items-center gap-2">
+				<span className="inline-flex items-center gap-1.5">
 					<GitHubMark className="size-3.5" />
 					<span>Star on GitHub</span>
 				</span>

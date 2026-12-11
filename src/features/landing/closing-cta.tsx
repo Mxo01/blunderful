@@ -64,7 +64,6 @@ export function ClosingCta() {
 							asChild
 							variant="outline"
 							size="sm"
-							className="w-full justify-start sm:w-auto"
 						>
 							<a
 								href={ISSUE_URL}
@@ -83,21 +82,27 @@ export function ClosingCta() {
 								<Button
 									variant="outline"
 									size="sm"
-									className="w-full justify-between sm:w-auto sm:min-w-52"
 								>
-									<span className="inline-flex items-center gap-2">
-										{copied ? (
-											<Check
-												className="text-success size-3.5"
-												aria-hidden
-											/>
-										) : (
-											<Share2
-												className="size-3.5"
-												aria-hidden
-											/>
-										)}
-										{copied ? "Copied" : "Share"}
+									{copied ? (
+										<Check
+											className="text-success size-3.5"
+											aria-hidden
+										/>
+									) : (
+										<Share2
+											className="size-3.5"
+											aria-hidden
+										/>
+									)}
+									{/* "Copied" is wider than "Share": a shared slot keeps the pill from growing. */}
+									<span className="grid">
+										<span
+											className="invisible col-start-1 row-start-1"
+											aria-hidden
+										>
+											Copied
+										</span>
+										<span className="col-start-1 row-start-1">{copied ? "Copied" : "Share"}</span>
 									</span>
 									<ChevronDown
 										className="size-3.5 opacity-60"
@@ -160,10 +165,7 @@ export function ClosingCta() {
 							/>
 							Buy me a coffee
 						</a>
-						<Button
-							asChild
-							variant="outline"
-						>
+						<Button asChild>
 							<a
 								href={LICHESS_DONATE_URL}
 								target="_blank"
