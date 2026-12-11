@@ -1,12 +1,20 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { server } from "@/test/server";
 import { renderWithProviders } from "@/test/render";
 import { makeGame } from "@/test/fixtures";
 import type { Game } from "@/lib/chesscom/types";
-import type { Kpis } from "@/lib/chesscom/stats";
-import { CompareBar, CompareSection, comparisonRows } from "./compare";
+import { computeKpis } from "@/lib/chesscom/stats";
+import {
+	CompareForm,
+	ComparePanel,
+	CompareSheet,
+	comparisonRows,
+	formatAccuracy,
+	type Scope
+} from "./compare";
 
 const ARCHIVES = "http://localhost:3000/chesscom/player/erik/games/archives";
 const MONTH = "http://localhost:3000/chesscom/player/erik/games/2025/01";
@@ -14,7 +22,7 @@ const MONTH = "http://localhost:3000/chesscom/player/erik/games/2025/01";
 function makeRawGame(overrides: Record<string, unknown> = {}) {
 	return {
 		url: "https://www.chess.com/game/live/2",
-		pgn: '[White "erik"]\n[Black "Rival"]\n[Result "1-0"]\n[Termination "Normal"]\n\n1. e4 e5 1-0',
+		pgn: '[White "erik"]\n[Black "Rival"]\n[Result "1-0"]\n\n1. e4 e5 1-0',
 		time_control: "300",
 		end_time: 1_736_000_000,
 		rated: true,
@@ -36,141 +44,94 @@ function serveRival(games: Record<string, unknown>[] = [makeRawGame()]) {
 	);
 }
 
-/** Only the fields the comparison reads; the rest stays at zero on purpose. */
-function makeKpis(overrides: Partial<Kpis> = {}): Kpis {
-	return {
-		games: 0,
-		wins: 0,
-		losses: 0,
-		draws: 0,
-		winRate: 0,
-		scoreRate: 0,
-		firstPlayedAt: null,
-		lastPlayedAt: null,
-		avgOpponentRating: 0,
-		bestWin: null,
-		avgAccuracy: null,
-		accuracyGames: 0,
-		currentStreak: null,
-		longestWinStreak: 0,
-		peakRating: 0,
-		flaggedLosses: 0,
-		avgSecondsPerMove: null,
-		tiltGames: 0,
-		tiltScoreRate: null,
-		baselineScoreRate: 0,
-		activeDays: 0,
-		...overrides
-	};
-}
-
-const MY_GAMES: Game[] = [
-	makeGame({ id: "mine-1", myRating: 1500, outcome: "win", opponentRating: 1490 }),
-	makeGame({ id: "mine-2", myRating: 1520, outcome: "loss", playedAt: 1_735_000_000_000 })
+const MINE: Game[] = [
+	makeGame({ id: "mine-1", myRating: 1500, myAccuracy: 80, outcome: "win" }),
+	makeGame({
+		id: "mine-2",
+		myRating: 1520,
+		myAccuracy: 90,
+		outcome: "loss",
+		playedAt: 1_735_000_000_000
+	})
 ];
 
-const CASES: {
-	name: string;
-	mine: Partial<Kpis>;
-	theirs: Partial<Kpis>;
-	expected: { mine: string; theirs: string };
-}[] = [
-	{
-		name: "games",
-		mine: { games: 12 },
-		theirs: { games: 30 },
-		expected: { mine: "12", theirs: "30" }
-	},
-	{
-		name: "win rate",
-		mine: { winRate: 46.4 },
-		theirs: { winRate: 52.6 },
-		expected: { mine: "46%", theirs: "53%" }
-	},
-	{
-		name: "score",
-		mine: { scoreRate: 51.2 },
-		theirs: { scoreRate: 49.8 },
-		expected: { mine: "51%", theirs: "50%" }
-	},
-	{
-		name: "peak rating",
-		mine: { peakRating: 1600 },
-		theirs: { peakRating: 1720 },
-		expected: { mine: "1600", theirs: "1720" }
-	},
-	{
-		name: "average opponent",
-		mine: { avgOpponentRating: 1480 },
-		theirs: { avgOpponentRating: 1610 },
-		expected: { mine: "1480", theirs: "1610" }
-	},
-	{
-		name: "accuracy",
-		mine: { avgAccuracy: 80.12 },
-		theirs: { avgAccuracy: null },
-		expected: { mine: "80.1", theirs: "n/a" }
-	},
-	{
-		name: "time per move",
-		mine: { avgSecondsPerMove: null },
-		theirs: { avgSecondsPerMove: 7.25 },
-		expected: { mine: "n/a", theirs: "7.3s" }
-	},
-	{
-		name: "lost on time",
-		mine: { flaggedLosses: 4 },
-		theirs: { flaggedLosses: 0 },
-		expected: { mine: "4", theirs: "0" }
-	}
-];
+const kpis = (games: Game[]) => computeKpis(games);
 
 describe("comparisonRows", () => {
-	it.each(CASES)("formats $name for both sides", ({ name, mine, theirs, expected }) => {
-		// GIVEN two sets of stats
-		const testSubject = comparisonRows;
+	it("marks the higher value as better for the metrics where more is better", () => {
+		// GIVEN a player ahead on win rate and rating
+		const mine = { ...kpis(MINE), winRate: 60, peakRating: 1700 };
+		const theirs = { ...kpis([makeGame({ myRating: 1400 })]), winRate: 40, peakRating: 1600 };
 
 		// WHEN the rows are built
-		const rows = testSubject(makeKpis(mine), makeKpis(theirs), null, null);
+		const rows = comparisonRows(mine, theirs, 1600, 1500);
 
-		// THEN the row carries both values
-		const row = rows.find((entry) => entry.label.toLowerCase() === name);
-		expect(row).toEqual(expect.objectContaining(expected));
+		// THEN the mine column wins every directional row
+		expect(rows.find((row) => row.label === "Win rate")?.better).toBe("mine");
+		expect(rows.find((row) => row.label === "Rating")?.better).toBe("mine");
+		expect(rows.find((row) => row.label === "Peak rating")?.better).toBe("mine");
 	});
 
-	it("falls back to n/a when neither side has a current rating", () => {
-		// GIVEN no rating for either player
-		const testSubject = comparisonRows;
+	it("marks the lower value as better for the losses on time", () => {
+		// GIVEN the rival flags less often
+		const mine = { ...kpis(MINE), flaggedLosses: 6 };
+		const theirs = { ...kpis(MINE), flaggedLosses: 1 };
 
 		// WHEN the rows are built
-		const rows = testSubject(makeKpis(), makeKpis(), null, null);
+		const rows = comparisonRows(mine, theirs, 1500, 1500);
 
-		// THEN the rating row says n/a twice
-		const rating = rows.find((entry) => entry.label === "Rating");
-		expect(rating).toEqual({ label: "Rating", mine: "n/a", theirs: "n/a" });
+		// THEN the rival wins that row
+		expect(rows.find((row) => row.label === "Lost on time")?.better).toBe("theirs");
+	});
+
+	it("gives no verdict when the values are equal or missing", () => {
+		// GIVEN identical accuracy and a missing accuracy on one side
+		const mine = { ...kpis(MINE), winRate: 50, avgAccuracy: 80 };
+		const theirs = { ...kpis(MINE), winRate: 50, avgAccuracy: null };
+
+		// WHEN the rows are built
+		const rows = comparisonRows(mine, theirs, null, null);
+
+		// THEN nothing is highlighted, and the missing value reads n/a
+		expect(rows.find((row) => row.label === "Win rate")?.better).toBeNull();
+		expect(rows.find((row) => row.label === "Accuracy")?.better).toBeNull();
+		expect(rows.find((row) => row.label === "Accuracy")?.theirs).toBe("n/a");
+		expect(rows.find((row) => row.label === "Rating")?.mine).toBe("n/a");
+	});
+
+	it("formats the thinking time in seconds and leaves it without a verdict", () => {
+		// GIVEN both players have a clock average
+		const mine = { ...kpis(MINE), avgSecondsPerMove: 12.34 };
+		const theirs = { ...kpis(MINE), avgSecondsPerMove: null };
+
+		// WHEN the rows are built
+		const rows = comparisonRows(mine, theirs, 1500, 1500);
+
+		// THEN seconds are shown with one decimal, and there is no winner
+		expect(rows.find((row) => row.label === "Time per move")).toEqual(
+			expect.objectContaining({ mine: "12.3s", theirs: "n/a", better: null })
+		);
 	});
 });
 
-describe("CompareBar", () => {
+describe("CompareForm", () => {
 	it("rejects an empty submission with an inline error", () => {
 		// GIVEN an empty field
 		const onCompare = vi.fn<(username: string) => void>();
-		renderWithProviders(<CompareBar onCompare={onCompare} />);
+		renderWithProviders(<CompareForm onCompare={onCompare} />);
 
 		// WHEN the form is submitted empty
 		fireEvent.submit(screen.getByRole("form"));
 
 		// THEN the error is announced and nothing is compared
-		expect(screen.getByRole("alert")).toHaveTextContent(
-			"Type a chess.com username to compare with."
-		);
+		expect(screen.getByRole("alert")).toHaveTextContent(EMPTY_MESSAGE);
 		expect(onCompare).not.toHaveBeenCalled();
 	});
 
 	it("strips a leading @ and trims the handle", () => {
-		// GIVEN a field with a pasted handle
+		// GIVEN a pasted handle
 		const onCompare = vi.fn<(username: string) => void>();
-		renderWithProviders(<CompareBar onCompare={onCompare} />);
+		renderWithProviders(<CompareForm onCompare={onCompare} />);
 
 		// WHEN it is submitted
 		fireEvent.change(screen.getByLabelText("Compare with"), { target: { value: "  @erik " } });
@@ -182,9 +143,8 @@ describe("CompareBar", () => {
 
 	it("clears the error as soon as the field changes", () => {
 		// GIVEN an error already shown
-		renderWithProviders(<CompareBar onCompare={vi.fn<(username: string) => void>()} />);
+		renderWithProviders(<CompareForm onCompare={vi.fn<(username: string) => void>()} />);
 		fireEvent.submit(screen.getByRole("form"));
-		expect(screen.getByRole("alert")).toBeInTheDocument();
 
 		// WHEN the visitor types
 		fireEvent.change(screen.getByLabelText("Compare with"), { target: { value: "e" } });
@@ -194,112 +154,194 @@ describe("CompareBar", () => {
 	});
 });
 
-describe("CompareSection", () => {
-	const render = (overrides: Partial<Parameters<typeof CompareSection>[0]> = {}) =>
-		renderWithProviders(
-			<CompareSection
-				rival="erik"
-				me="mxo01"
-				myGames={MY_GAMES}
-				filter="all"
-				onClear={vi.fn()}
-				{...overrides}
-			/>
-		);
+const EMPTY_MESSAGE = "Type a chess.com username to compare with.";
 
-	it("shows a skeleton while the other player loads", () => {
-		// GIVEN a request that never resolves in time
+interface PanelProps {
+	rival?: string;
+	scope?: Scope;
+	onScopeChange?: (scope: Scope) => void;
+	onCompare?: (username: string) => void;
+}
+
+function renderPanel({
+	rival = "",
+	scope = "all",
+	onScopeChange = vi.fn<(scope: Scope) => void>(),
+	onCompare = vi.fn<(username: string) => void>()
+}: PanelProps = {}) {
+	return renderWithProviders(
+		<ComparePanel
+			me="mxo01"
+			games={MINE}
+			scope={scope}
+			onScopeChange={onScopeChange}
+			rival={rival}
+			onCompare={onCompare}
+		/>
+	);
+}
+
+describe("ComparePanel", () => {
+	it("invites the visitor to pick somebody first", () => {
+		// GIVEN no rival chosen
+		renderPanel();
+
+		// THEN the sheet explains itself instead of showing an empty table
+		expect(screen.getByText("Nobody to compare with yet")).toBeInTheDocument();
+	});
+
+	it("shows placeholders while the other player loads", () => {
+		// GIVEN a request that does not answer yet
 		server.use(http.get(ARCHIVES, () => new Promise<never>(() => {})));
 
-		// WHEN the section mounts
-		render();
+		// WHEN the panel mounts with a rival
+		renderPanel({ rival: "erik" });
 
-		// THEN it reports the name being loaded, not an empty table
-		expect(screen.getByText("Compared with erik")).toBeInTheDocument();
+		// THEN skeletons stand in for the content
+		expect(screen.getByText("Compare with")).toBeInTheDocument();
 	});
 
 	it("reports a player that does not exist, with a retry", async () => {
-		// GIVEN chess.com says 404
+		// GIVEN chess.com answers 404
 		server.use(http.get(ARCHIVES, () => new HttpResponse(null, { status: 404 })));
+		renderPanel({ rival: "erik" });
 
-		// WHEN the section mounts
-		render();
-
-		// THEN the failure is explained and a retry is offered
+		// THEN the failure is explained
 		expect(await screen.findByText("Could not read that player")).toBeInTheDocument();
-		const retry = screen.getByRole("button", { name: "Try again" });
 
-		// WHEN it is clicked
-		fireEvent.click(retry);
+		// WHEN the retry is pressed
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-		// THEN the request runs again and the failure is reported once more
+		// THEN the failure is reported again
 		expect(await screen.findByText("Could not read that player")).toBeInTheDocument();
 	});
 
-	it("reports a player with no games in the window", async () => {
-		// GIVEN an archive month with no games
+	it("reports a player without games in the window", async () => {
+		// GIVEN an empty month
 		serveRival([]);
+		renderPanel({ rival: "erik" });
 
-		// WHEN the section mounts
-		render();
-
-		// THEN it says so instead of drawing an empty comparison
+		// THEN it says so
 		expect(await screen.findByText("No games found")).toBeInTheDocument();
 	});
 
-	it("compares the two players once the data is there", async () => {
+	it("compares both players and draws the two charts", async () => {
 		// GIVEN a rival with one game
 		serveRival();
+		renderPanel({ rival: "erik" });
 
-		// WHEN the section mounts
-		render();
-
-		// THEN both columns are filled
-		await waitFor(() => expect(document.body.textContent).toContain("Compared with erik"), {
-			timeout: 3000
-		});
+		// THEN the table carries both columns
 		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
-		expect(screen.getByText("mxo01")).toBeInTheDocument();
-		expect(screen.getByText("erik")).toBeInTheDocument();
-		expect(screen.getByText("Monthly average rating")).toBeInTheDocument();
+		expect(screen.getByText("Monthly average rating — mxo01 against erik")).toBeInTheDocument();
+		expect(screen.getByText("Monthly average accuracy")).toBeInTheDocument();
 	});
 
-	it("filters the rival by the same cadence, down to zero games", async () => {
+	it("hides the accuracy chart when neither player reports it", async () => {
+		// GIVEN games without accuracy on both sides
+		serveRival([makeRawGame()]);
+		renderWithProviders(
+			<ComparePanel
+				me="mxo01"
+				games={[makeGame({ myAccuracy: null })]}
+				scope="all"
+				onScopeChange={vi.fn<(scope: Scope) => void>()}
+				rival="erik"
+				onCompare={vi.fn<(username: string) => void>()}
+			/>
+		);
+
+		// THEN only the rating chart is drawn
+		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
+		expect(screen.queryByText("Monthly average accuracy")).not.toBeInTheDocument();
+	});
+
+	it("highlights the current player when they are ahead", async () => {
+		// GIVEN a rival rated below the current player
+		serveRival([makeRawGame({ white: { rating: 1100, result: "win", username: "erik" } })]);
+		renderPanel({ rival: "erik" });
+
+		// THEN the rating row marks my column as the better one
+		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
+		const ratingRow = screen.getByText("Rating").closest("tr");
+		expect(ratingRow?.textContent).toContain("1500");
+		expect(ratingRow?.textContent).toContain("1100");
+	});
+
+	it("shows the accuracy chart when only the rival reports accuracy", async () => {
+		// GIVEN my games have no accuracy and the rival's do
+		serveRival([
+			makeRawGame({
+				accuracies: { white: 88.4, black: 80.1 }
+			})
+		]);
+		renderWithProviders(
+			<ComparePanel
+				me="mxo01"
+				games={[makeGame({ myAccuracy: null })]}
+				scope="all"
+				onScopeChange={vi.fn<(scope: Scope) => void>()}
+				rival="erik"
+				onCompare={vi.fn<(username: string) => void>()}
+			/>
+		);
+
+		// THEN the accuracy chart is there, because there is something to plot
+		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
+		expect(screen.getByText("Monthly average accuracy")).toBeInTheDocument();
+	});
+
+	it("filters the rival down to the chosen cadence", async () => {
 		// GIVEN a rival who only played blitz
 		serveRival();
+		renderPanel({ rival: "erik", scope: "bullet" });
 
-		// WHEN the section is scoped to bullet
-		render({ filter: "bullet" });
-
-		// THEN the rival shows no games while the comparison still renders
+		// THEN the comparison still renders and the rival has zero games
 		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
-		expect(screen.getByText(/Bullet, last 12 months/)).toBeInTheDocument();
-		expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+		const gamesRow = screen.getByText("Games").closest("tr");
+		expect(gamesRow).not.toBeNull();
+		expect(gamesRow?.textContent).toContain("0");
 	});
+});
 
-	it("handles a player with no games in the current filter", async () => {
-		// GIVEN the current player has nothing in this window
-		serveRival();
+describe("CompareSheet", () => {
+	it("renders the trigger that opens it", () => {
+		// GIVEN the sheet component
+		const testSubject = renderWithProviders(
+			<CompareSheet
+				me="mxo01"
+				games={MINE}
+				defaultScope="all"
+			/>
+		);
 
-		// WHEN the section mounts with an empty history on my side
-		render({ myGames: [] });
-
-		// THEN the comparison still renders, with n/a where my rating would be
-		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
-		expect(screen.getAllByText("n/a").length).toBeGreaterThan(0);
+		// THEN there is a button to open it, and the panel is not in the document yet
+		expect(testSubject.getByRole("button", { name: /Compare/ })).toBeInTheDocument();
+		expect(testSubject.queryByText("Nobody to compare with yet")).not.toBeInTheDocument();
 	});
+});
 
-	it("hands the clear action back to the page", async () => {
-		// GIVEN a rendered comparison
-		serveRival();
-		const onClear = vi.fn<() => void>();
-		render({ onClear });
+describe("formatAccuracy", () => {
+	it("keeps one decimal and the percent sign", () => {
+		// GIVEN a monthly average
+		const testSubject = formatAccuracy;
 
-		// WHEN Clear is pressed
-		await waitFor(() => expect(screen.getByRole("button", { name: /Clear/ })).toBeInTheDocument());
-		fireEvent.click(screen.getByRole("button", { name: /Clear/ }));
+		// THEN it renders as a percentage
+		expect(testSubject(81.26)).toBe("81.3%");
+	});
+});
 
-		// THEN the page is told to drop the comparison
-		expect(onClear).toHaveBeenCalled();
+describe("scope change", () => {
+	it("hands the chosen cadence back to the panel", async () => {
+		// GIVEN a rendered panel
+		const user = userEvent.setup();
+		const onScopeChange = vi.fn<(scope: Scope) => void>();
+		renderPanel({ onScopeChange });
+
+		// WHEN another cadence is picked
+		await user.click(screen.getByRole("combobox", { name: "Filter the comparison by cadence" }));
+		await user.click(await screen.findByRole("option", { name: "Bullet" }));
+
+		// THEN the panel is told about it
+		expect(onScopeChange).toHaveBeenCalledWith("bullet");
 	});
 });

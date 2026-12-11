@@ -231,3 +231,23 @@ describe("CompareChart", () => {
 		expect(testSubject.getByText("1503")).toBeInTheDocument();
 	});
 });
+
+describe("CompareChart format", () => {
+	it("lets the caller format the values, for accuracy", () => {
+		// GIVEN a paired month and a custom formatter
+		const points = [{ at: STUB.tick, mine: 81.25, theirs: 79.5 }];
+
+		// WHEN the comparison renders
+		const testSubject = render(
+			<CompareChart
+				points={points}
+				mineLabel="me"
+				theirsLabel="rival"
+				format={(value) => `${value.toFixed(1)}%`}
+			/>
+		);
+
+		// THEN the tooltip uses it
+		expect(testSubject.getByText("1502.6%")).toBeInTheDocument();
+	});
+});

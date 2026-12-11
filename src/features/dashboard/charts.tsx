@@ -296,13 +296,16 @@ export function AccuracyChart({ points }: { points: AccuracyPoint[] }) {
 export function CompareChart({
 	points,
 	mineLabel,
-	theirsLabel
+	theirsLabel,
+	format
 }: {
 	points: ComparisonPoint[];
 	mineLabel: string;
 	theirsLabel: string;
+	format?: (value: number) => string;
 }) {
 	const ticks = (value: number) => formatMonthYear(value);
+	const value = (input: number) => (format ? format(input) : String(Math.round(input)));
 
 	return (
 		<ChartFrame>
@@ -330,8 +333,8 @@ export function CompareChart({
 						cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1 }}
 						content={
 							<ChartTooltip
-								format={(value) => String(Math.round(value))}
-								heading={(value) => formatMonthYear(Number(value))}
+								format={value}
+								heading={(label) => formatMonthYear(Number(label))}
 							/>
 						}
 					/>

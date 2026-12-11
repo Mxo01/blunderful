@@ -58,10 +58,13 @@ export function useGamesSync(username: string, months: number): GamesState {
 	);
 
 	useEffect(() => {
+		// An empty handle means "no comparison chosen yet": nothing to fetch.
+		if (username === "") return;
+
 		const controller = new AbortController();
 		void run(false, controller.signal);
 		return () => controller.abort();
-	}, [run]);
+	}, [run, username]);
 
 	const refresh = useCallback(
 		(force = true) => {

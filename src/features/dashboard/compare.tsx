@@ -1,72 +1,129 @@
-import { X } from "lucide-react";
-import { useState } from "react";
-import { EmptyState } from "@/components/app/empty-state";
+import { Users } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useGamesSync } from "@/app/use-games";
+import { EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger
+} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { computeKpis, monthlyRating, pairMonthly, type Kpis } from "@/lib/chesscom/stats";
+import { computeKpis, monthlyAccuracy, monthlyRating, pairMonthly } from "@/lib/chesscom/stats";
 import type { Game, TimeClass } from "@/lib/chesscom/types";
 import { formatDecimal, formatPercent, timeClassLabel } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { CompareChart } from "./charts";
 
 const SYNCED_MONTHS = 12;
 const EMPTY_USERNAME = "Type a chess.com username to compare with.";
+const CLASSES: TimeClass[] = ["bullet", "blitz", "rapid", "daily"];
+const NO_FILTER = "all";
 
-interface Row {
+export type Scope = TimeClass | typeof NO_FILTER;
+
+type Better = "mine" | "theirs" | null;
+
+export interface ComparisonRow {
 	label: string;
 	mine: string;
 	theirs: string;
+	better: Better;
 }
 
 const percent = (value: number) => formatPercent(value);
 const decimal = (value: number | null, digits = 1) =>
 	value === null ? "n/a" : formatDecimal(value, digits);
-const seconds = (value: number | null) => (value === null ? "n/a" : `${formatDecimal(value, 1)}s`);
 
-/** The comparison is plain rows so a failure in one metric never hides the others. */
+function verdict(
+	mine: number | null,
+	theirs: number | null,
+	direction: "higher" | "lower"
+): Better {
+	if (mine === null || theirs === null || mine === theirs) return null;
+	const mineWins = direction === "higher" ? mine > theirs : mine < theirs;
+	return mineWins ? "mine" : "theirs";
+}
+
+/**
+ * The rows are ordered by how much they say: the metrics with a verdict first,
+ * then the ones that only give context.
+ */
 export function comparisonRows(
-	mine: Kpis,
-	theirs: Kpis,
+	mine: ReturnType<typeof computeKpis>,
+	theirs: ReturnType<typeof computeKpis>,
 	mineRating: number | null,
 	theirRating: number | null
-): Row[] {
+): ComparisonRow[] {
 	return [
-		{ label: "Games", mine: String(mine.games), theirs: String(theirs.games) },
-		{ label: "Win rate", mine: percent(mine.winRate), theirs: percent(theirs.winRate) },
-		{ label: "Score", mine: percent(mine.scoreRate), theirs: percent(theirs.scoreRate) },
-		{ label: "Rating", mine: decimal(mineRating, 0), theirs: decimal(theirRating, 0) },
-		{ label: "Peak rating", mine: String(mine.peakRating), theirs: String(theirs.peakRating) },
 		{
-			label: "Average opponent",
-			mine: String(mine.avgOpponentRating),
-			theirs: String(theirs.avgOpponentRating)
+			label: "Win rate",
+			mine: percent(mine.winRate),
+			theirs: percent(theirs.winRate),
+			better: verdict(mine.winRate, theirs.winRate, "higher")
+		},
+		{
+			label: "Score",
+			mine: percent(mine.scoreRate),
+			theirs: percent(theirs.scoreRate),
+			better: verdict(mine.scoreRate, theirs.scoreRate, "higher")
+		},
+		{
+			label: "Rating",
+			mine: decimal(mineRating, 0),
+			theirs: decimal(theirRating, 0),
+			better: verdict(mineRating, theirRating, "higher")
+		},
+		{
+			label: "Peak rating",
+			mine: String(mine.peakRating),
+			theirs: String(theirs.peakRating),
+			better: verdict(mine.peakRating, theirs.peakRating, "higher")
 		},
 		{
 			label: "Accuracy",
 			mine: decimal(mine.avgAccuracy),
-			theirs: decimal(theirs.avgAccuracy)
+			theirs: decimal(theirs.avgAccuracy),
+			better: verdict(mine.avgAccuracy, theirs.avgAccuracy, "higher")
 		},
 		{
 			label: "Lost on time",
 			mine: String(mine.flaggedLosses),
-			theirs: String(theirs.flaggedLosses)
+			theirs: String(theirs.flaggedLosses),
+			better: verdict(mine.flaggedLosses, theirs.flaggedLosses, "lower")
+		},
+		{ label: "Games", mine: String(mine.games), theirs: String(theirs.games), better: null },
+		{
+			label: "Average opponent",
+			mine: String(mine.avgOpponentRating),
+			theirs: String(theirs.avgOpponentRating),
+			better: null
 		},
 		{
 			label: "Time per move",
-			mine: seconds(mine.avgSecondsPerMove),
-			theirs: seconds(theirs.avgSecondsPerMove)
+			mine:
+				decimal(mine.avgSecondsPerMove) === "n/a"
+					? "n/a"
+					: `${formatDecimal(mine.avgSecondsPerMove, 1)}s`,
+			theirs:
+				decimal(theirs.avgSecondsPerMove) === "n/a"
+					? "n/a"
+					: `${formatDecimal(theirs.avgSecondsPerMove, 1)}s`,
+			better: null
 		}
 	];
 }
 
-interface CompareBarProps {
+interface CompareFormProps {
 	onCompare: (username: string) => void;
 }
 
-/** One field, Enter to submit: the same shape as the landing form. */
-export function CompareBar({ onCompare }: CompareBarProps) {
+export function CompareForm({ onCompare }: CompareFormProps) {
 	const [value, setValue] = useState("");
 	const [error, setError] = useState("");
 
@@ -90,31 +147,29 @@ export function CompareBar({ onCompare }: CompareBarProps) {
 			aria-label="Compare with another player"
 			className="flex flex-col gap-1.5"
 		>
-			<div className="flex items-center gap-2">
-				<label
-					htmlFor="compare-with"
-					className="text-muted-foreground text-[11px] whitespace-nowrap"
-				>
-					Compare with
-				</label>
-				<Input
-					id="compare-with"
-					name="compare"
-					value={value}
-					onChange={(event) => {
-						setValue(event.target.value);
-						if (error) setError("");
-					}}
-					placeholder="chess.com username"
-					autoComplete="off"
-					autoCapitalize="none"
-					spellCheck={false}
-					enterKeyHint="search"
-					aria-invalid={error ? true : undefined}
-					aria-describedby={error ? "compare-error" : undefined}
-					className="h-8 w-44 text-base sm:text-xs"
-				/>
-			</div>
+			<label
+				htmlFor="compare-with"
+				className="text-muted-foreground text-[11px]"
+			>
+				Compare with
+			</label>
+			<Input
+				id="compare-with"
+				name="compare"
+				value={value}
+				onChange={(event) => {
+					setValue(event.target.value);
+					if (error) setError("");
+				}}
+				placeholder="chess.com username"
+				autoComplete="off"
+				autoCapitalize="none"
+				spellCheck={false}
+				enterKeyHint="search"
+				aria-invalid={error ? true : undefined}
+				aria-describedby={error ? "compare-error" : undefined}
+				className="text-base sm:text-sm"
+			/>
 			{error ? (
 				<p
 					id="compare-error"
@@ -128,170 +183,284 @@ export function CompareBar({ onCompare }: CompareBarProps) {
 	);
 }
 
-interface CompareSectionProps {
-	rival: string;
-	me: string;
-	myGames: Game[];
-	filter: TimeClass | "all";
-	onClear: () => void;
+export const formatAccuracy = (value: number) => `${value.toFixed(1)}%`;
+
+function ScopeSelect({ scope, onChange }: { scope: Scope; onChange: (scope: Scope) => void }) {
+	const label = scope === NO_FILTER ? "All cadences" : timeClassLabel(scope);
+
+	return (
+		<div className="flex items-center gap-2">
+			<span className="text-muted-foreground text-[11px]">Cadence</span>
+			<Select
+				value={scope}
+				onValueChange={(value) => onChange(value as Scope)}
+			>
+				<SelectTrigger
+					size="sm"
+					className="w-[130px]"
+					aria-label="Filter the comparison by cadence"
+				>
+					<span>{label}</span>
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value={NO_FILTER}>All cadences</SelectItem>
+					{CLASSES.map((value) => (
+						<SelectItem
+							key={value}
+							value={value}
+						>
+							{timeClassLabel(value)}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+		</div>
+	);
 }
 
-export function CompareSection({ rival, me, myGames, filter, onClear }: CompareSectionProps) {
+interface CompareSheetProps {
+	me: string;
+	games: Game[];
+	defaultScope: Scope;
+}
+
+export function CompareSheet({ me, games, defaultScope }: CompareSheetProps) {
+	const [open, setOpen] = useState(false);
+	const [rival, setRival] = useState("");
+	const [scope, setScope] = useState<Scope>(defaultScope);
+
+	return (
+		<Sheet
+			open={open}
+			onOpenChange={setOpen}
+		>
+			<SheetTrigger asChild>
+				<Button
+					variant="outline"
+					size="sm"
+				>
+					<Users
+						className="size-3.5"
+						aria-hidden
+					/>
+					Compare
+				</Button>
+			</SheetTrigger>
+			<SheetContent side="right">
+				<SheetHeader>
+					<SheetTitle>Compare with another player</SheetTitle>
+					<SheetDescription>
+						Your numbers next to theirs, in the same window. Nothing about the other player is
+						stored.
+					</SheetDescription>
+				</SheetHeader>
+				<ComparePanel
+					me={me}
+					games={games}
+					scope={scope}
+					onScopeChange={setScope}
+					rival={rival}
+					onCompare={setRival}
+				/>
+			</SheetContent>
+		</Sheet>
+	);
+}
+
+interface ComparePanelProps {
+	me: string;
+	games: Game[];
+	scope: Scope;
+	onScopeChange: (scope: Scope) => void;
+	rival: string;
+	onCompare: (username: string) => void;
+}
+
+/** Everything inside the sheet, kept separate so it can be rendered without a dialog. */
+export function ComparePanel({
+	me,
+	games,
+	scope,
+	onScopeChange,
+	rival,
+	onCompare
+}: ComparePanelProps) {
 	const state = useGamesSync(rival, SYNCED_MONTHS);
-	const scope = filter === "all" ? "All cadences" : timeClassLabel(filter);
 
-	if (state.status === "loading") {
-		return (
-			<Card>
-				<CardHeader>
-					<CardTitle>Compared with {rival}</CardTitle>
-				</CardHeader>
-				<CardContent className="flex flex-col gap-2">
+	const mineGames = useMemo(
+		() => games.filter((game) => scope === NO_FILTER || game.timeClass === scope),
+		[games, scope]
+	);
+	const theirGames = useMemo(
+		() => state.games.filter((game) => scope === NO_FILTER || game.timeClass === scope),
+		[state.games, scope]
+	);
+
+	const settled = rival !== "" && state.status === "ready";
+
+	return (
+		<div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 pb-6">
+			<CompareForm onCompare={onCompare} />
+			<ScopeSelect
+				scope={scope}
+				onChange={onScopeChange}
+			/>
+
+			{rival === "" ? (
+				<EmptyState
+					icon={Users}
+					title="Nobody to compare with yet"
+					body="Type a chess.com username above. You will see who is ahead on each metric, and the rating and accuracy trends side by side."
+				/>
+			) : null}
+
+			{rival !== "" && state.status === "loading" ? (
+				<div className="flex flex-col gap-2">
 					<Skeleton className="h-5 w-40" />
-					<Skeleton className="h-32 w-full" />
-				</CardContent>
-			</Card>
-		);
-	}
+					<Skeleton className="h-40 w-full" />
+					<Skeleton className="h-40 w-full" />
+				</div>
+			) : null}
 
-	if (state.status === "error") {
-		return (
-			<Card>
-				<CardHeader className="flex-row items-center justify-between gap-2">
-					<CardTitle>Compared with {rival}</CardTitle>
-					<ClearButton onClick={onClear} />
-				</CardHeader>
-				<CardContent>
-					<EmptyState
-						title="Could not read that player"
-						body={state.error}
-						action={
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => state.refresh(true)}
-							>
-								Try again
-							</Button>
-						}
-					/>
-				</CardContent>
-			</Card>
-		);
-	}
+			{rival !== "" && state.status === "error" ? (
+				<EmptyState
+					icon={Users}
+					title="Could not read that player"
+					body={state.error}
+					action={
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => state.refresh(true)}
+						>
+							Try again
+						</Button>
+					}
+				/>
+			) : null}
 
-	const theirGames =
-		filter === "all" ? state.games : state.games.filter((game) => game.timeClass === filter);
+			{settled && state.games.length === 0 ? (
+				<EmptyState
+					icon={Users}
+					title="No games found"
+					body={`${rival} has no finished games in the last twelve months.`}
+				/>
+			) : null}
 
-	if (state.games.length === 0) {
-		return (
-			<Card>
-				<CardHeader className="flex-row items-center justify-between gap-2">
-					<CardTitle>Compared with {rival}</CardTitle>
-					<ClearButton onClick={onClear} />
-				</CardHeader>
-				<CardContent>
-					<EmptyState
-						title="No games found"
-						body={`${rival} has no finished games in the last twelve months.`}
-					/>
-				</CardContent>
-			</Card>
-		);
-	}
+			{settled && state.games.length > 0 ? (
+				<Comparison
+					me={me}
+					rival={rival}
+					mineGames={mineGames}
+					theirGames={theirGames}
+				/>
+			) : null}
+		</div>
+	);
+}
 
-	const mineKpis = computeKpis(myGames);
-	const theirKpis = computeKpis(theirGames);
+interface ComparisonProps {
+	me: string;
+	rival: string;
+	mineGames: Game[];
+	theirGames: Game[];
+}
+
+function Comparison({ me, rival, mineGames, theirGames }: ComparisonProps) {
 	const rows = comparisonRows(
-		mineKpis,
-		theirKpis,
-		myGames[0]?.myRating ?? null,
+		computeKpis(mineGames),
+		computeKpis(theirGames),
+		mineGames[0]?.myRating ?? null,
 		theirGames[0]?.myRating ?? null
 	);
-	const points = pairMonthly(monthlyRating(myGames), monthlyRating(theirGames));
+	const ratingPoints = pairMonthly(monthlyRating(mineGames), monthlyRating(theirGames));
+	const accuracyPoints = pairMonthly(monthlyAccuracy(mineGames), monthlyAccuracy(theirGames));
 
 	return (
-		<Card>
-			<CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-				<div className="flex flex-col gap-0.5">
-					<CardTitle>Compared with {rival}</CardTitle>
-					<p className="text-muted-foreground text-[11px]">
-						{scope}, last {SYNCED_MONTHS} months of games played
-					</p>
-				</div>
-				<ClearButton onClick={onClear} />
-			</CardHeader>
-			<CardContent className="grid gap-4 md:grid-cols-2">
-				<table className="w-full text-xs">
-					<caption className="sr-only">
-						{me} against {rival}
-					</caption>
-					<thead>
-						<tr className="text-muted-foreground text-left">
+		<>
+			<table className="w-full text-xs">
+				<caption className="sr-only">
+					{me} against {rival}
+				</caption>
+				<thead>
+					<tr className="text-muted-foreground text-left">
+						<th
+							scope="col"
+							className="py-1.5 font-medium"
+						>
+							&nbsp;
+						</th>
+						<th
+							scope="col"
+							className="py-1.5 text-right font-medium"
+						>
+							{me}
+						</th>
+						<th
+							scope="col"
+							className="py-1.5 text-right font-medium"
+						>
+							{rival}
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{rows.map((row) => (
+						<tr
+							key={row.label}
+							className="border-border border-t"
+						>
 							<th
-								scope="col"
-								className="py-1.5 font-medium"
+								scope="row"
+								className="text-muted-foreground py-1.5 text-left font-normal"
 							>
-								&nbsp;
+								{row.label}
 							</th>
-							<th
-								scope="col"
-								className="py-1.5 text-right font-medium"
+							<td
+								className={cn(
+									"num py-1.5 text-right",
+									row.better === "mine" ? "text-foreground font-semibold" : "text-muted-foreground"
+								)}
 							>
-								{me}
-							</th>
-							<th
-								scope="col"
-								className="py-1.5 text-right font-medium"
+								{row.mine}
+							</td>
+							<td
+								className={cn(
+									"num py-1.5 text-right",
+									row.better === "theirs"
+										? "text-foreground font-semibold"
+										: "text-muted-foreground"
+								)}
 							>
-								{rival}
-							</th>
+								{row.theirs}
+							</td>
 						</tr>
-					</thead>
-					<tbody>
-						{rows.map((row) => (
-							<tr
-								key={row.label}
-								className="border-border border-t"
-							>
-								<th
-									scope="row"
-									className="text-muted-foreground py-1.5 text-left font-normal"
-								>
-									{row.label}
-								</th>
-								<td className="num py-1.5 text-right">{row.mine}</td>
-								<td className="num py-1.5 text-right font-medium">{row.theirs}</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
+					))}
+				</tbody>
+			</table>
 
-				<div className="flex min-w-0 flex-col gap-1">
-					<p className="text-muted-foreground text-[11px]">Monthly average rating</p>
+			<div className="flex flex-col gap-1">
+				<p className="text-muted-foreground text-[11px]">
+					Monthly average rating — {me} against {rival}
+				</p>
+				<CompareChart
+					points={ratingPoints}
+					mineLabel={me}
+					theirsLabel={rival}
+				/>
+			</div>
+
+			{accuracyPoints.some((point) => point.mine !== null || point.theirs !== null) ? (
+				<div className="flex flex-col gap-1">
+					<p className="text-muted-foreground text-[11px]">Monthly average accuracy</p>
 					<CompareChart
-						points={points}
+						points={accuracyPoints}
 						mineLabel={me}
 						theirsLabel={rival}
+						format={formatAccuracy}
 					/>
 				</div>
-			</CardContent>
-		</Card>
-	);
-}
-
-function ClearButton({ onClick }: { onClick: () => void }) {
-	return (
-		<Button
-			variant="ghost"
-			size="sm"
-			onClick={onClick}
-		>
-			<X
-				className="size-3.5"
-				aria-hidden
-			/>
-			Clear
-		</Button>
+			) : null}
+		</>
 	);
 }

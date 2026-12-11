@@ -448,52 +448,25 @@ describe("OverviewPage", () => {
 	});
 });
 
-describe("compare with another player", () => {
-	it("offers the field but no comparison until a name is given", () => {
-		// GIVEN the overview with no query param
+describe("compare entry point", () => {
+	it("offers the comparison without touching the dashboard itself", () => {
+		// GIVEN the overview with a ready history
 		const testSubject = renderOverview(makeState({ status: "ready", games: [makeGame()] }));
 
-		// WHEN it renders
-		// THEN the field is there and nothing is compared yet
-		expect(testSubject.getByLabelText("Compare with")).toBeInTheDocument();
+		// THEN there is a button that opens it, and no comparison card in the page
+		expect(testSubject.getByRole("button", { name: /Compare/ })).toBeInTheDocument();
 		expect(testSubject.queryByText(/Compared with/)).not.toBeInTheDocument();
 	});
 
-	it("opens the comparison from the query param", () => {
-		// GIVEN a URL that already names a rival
-		const testSubject = renderOverview(
-			makeState({ status: "ready", games: [makeGame()] }),
-			"/u/erik?compare=magnus"
-		);
-
-		// THEN the comparison is on screen from the first paint
-		expect(testSubject.getByText("Compared with magnus")).toBeInTheDocument();
-	});
-});
-
-describe("compare wiring", () => {
-	it("puts the submitted name in the URL", async () => {
-		// GIVEN the overview with a ready history
+	it("opens the comparison sheet on click", async () => {
+		// GIVEN the overview
 		const user = userEvent.setup();
 		renderOverview(makeState({ status: "ready", games: [makeGame()] }));
 
-		// WHEN a rival is submitted
-		await user.type(screen.getByLabelText("Compare with"), "magnus{Enter}");
+		// WHEN the button is pressed
+		await user.click(screen.getByRole("button", { name: /Compare/ }));
 
-		// THEN the comparison opens for that player
-		expect(await screen.findByText("Compared with magnus")).toBeInTheDocument();
-	});
-
-	it("clears the comparison on request", async () => {
-		// GIVEN a comparison already open and settled
-		const user = userEvent.setup();
-		renderOverview(makeState({ status: "ready", games: [makeGame()] }), "/u/erik?compare=magnus");
-		expect(await screen.findByText("Could not read that player")).toBeInTheDocument();
-
-		// WHEN Clear is pressed
-		await user.click(screen.getByRole("button", { name: /Clear/ }));
-
-		// THEN the section goes away
-		expect(screen.queryByText("Compared with magnus")).not.toBeInTheDocument();
+		// THEN the sheet is in the document
+		expect(await screen.findByRole("dialog")).toBeInTheDocument();
 	});
 });
