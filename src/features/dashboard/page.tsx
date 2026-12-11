@@ -12,10 +12,11 @@ import {
 	Trophy
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { ChartCard } from "@/components/app/chart-card";
 import { TIME_CLASS_ICON } from "@/components/app/time-class-icon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CompareBar, CompareSection } from "./compare";
 import { LastGames } from "./last-games";
 import { EmptyState } from "@/components/app/empty-state";
 import { KpiCard } from "@/components/app/kpi-card";
@@ -44,6 +45,9 @@ type ClassFilter = TimeClass | "all";
 export function OverviewPage() {
 	const state = useOutletContext<GamesState>();
 	const [filter, setFilter] = useState<ClassFilter>("all");
+	const [params, setParams] = useSearchParams();
+	const { username = "" } = useParams();
+	const rival = params.get("compare");
 
 	const games = state.games;
 	const filtered = useMemo(
@@ -120,23 +124,26 @@ export function OverviewPage() {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-1.5">
-				<FilterPill
-					active={filter === "all"}
-					onClick={() => setFilter("all")}
-					label="All"
-					count={counts.all}
-				/>
-				{CLASSES.filter((timeClass) => counts[timeClass] > 0).map((timeClass) => (
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div className="flex flex-wrap items-center gap-1.5">
 					<FilterPill
-						key={timeClass}
-						active={filter === timeClass}
-						onClick={() => setFilter(timeClass)}
-						label={timeClassLabel(timeClass)}
-						count={counts[timeClass]}
-						Icon={TIME_CLASS_ICON[timeClass]}
+						active={filter === "all"}
+						onClick={() => setFilter("all")}
+						label="All"
+						count={counts.all}
 					/>
-				))}
+					{CLASSES.filter((timeClass) => counts[timeClass] > 0).map((timeClass) => (
+						<FilterPill
+							key={timeClass}
+							active={filter === timeClass}
+							onClick={() => setFilter(timeClass)}
+							label={timeClassLabel(timeClass)}
+							count={counts[timeClass]}
+							Icon={TIME_CLASS_ICON[timeClass]}
+						/>
+					))}
+				</div>
+				<CompareBar onCompare={(username) => setParams({ compare: username })} />
 			</div>
 
 			<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -197,6 +204,16 @@ export function OverviewPage() {
 					icon={Flame}
 				/>
 			</div>
+
+			{rival ? (
+				<CompareSection
+					rival={rival}
+					me={username}
+					myGames={filtered}
+					filter={filter}
+					onClear={() => setParams({})}
+				/>
+			) : null}
 
 			<div className="grid gap-3 [&>*]:min-w-0 lg:grid-cols-3">
 				<ChartCard

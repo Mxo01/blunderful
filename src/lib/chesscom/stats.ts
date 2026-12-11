@@ -277,6 +277,55 @@ export function hourBuckets(games: Game[]): ScoreBucket[] {
 	return buckets.map((list, hour) => toBucket(String(hour).padStart(2, "0"), list));
 }
 
+export interface MonthlyPoint {
+	at: number;
+	rating: number;
+}
+
+/** One average rating per calendar month, so two players can share an axis. */
+export function monthlyRating(games: Game[]): MonthlyPoint[] {
+	const buckets = new Map<number, { sum: number; count: number }>();
+
+	for (const game of games) {
+		const date = new Date(game.playedAt);
+		const at = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+		const bucket = buckets.get(at);
+		if (bucket) {
+			bucket.sum += game.myRating;
+			bucket.count += 1;
+		} else {
+			buckets.set(at, { sum: game.myRating, count: 1 });
+		}
+	}
+
+	return [...buckets.entries()]
+		.sort(([a], [b]) => a - b)
+		.map(([at, bucket]) => ({ at, rating: Math.round(bucket.sum / bucket.count) }));
+}
+
+export interface ComparisonPoint {
+	at: number;
+	mine: number | null;
+	theirs: number | null;
+}
+
+export function pairMonthly(mine: MonthlyPoint[], theirs: MonthlyPoint[]): ComparisonPoint[] {
+	const months = new Set<number>([
+		...mine.map((point) => point.at),
+		...theirs.map((point) => point.at)
+	]);
+	const mineByMonth = new Map(mine.map((point) => [point.at, point.rating]));
+	const theirsByMonth = new Map(theirs.map((point) => [point.at, point.rating]));
+
+	return [...months]
+		.sort((a, b) => a - b)
+		.map((at) => ({
+			at,
+			mine: mineByMonth.get(at) ?? null,
+			theirs: theirsByMonth.get(at) ?? null
+		}));
+}
+
 export interface AccuracyPoint {
 	at: number;
 	accuracy: number;

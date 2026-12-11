@@ -50,7 +50,7 @@ function StateSwap({ states }: { states: GamesState[] }) {
 	);
 }
 
-function renderOverview(state: GamesState | GamesState[]) {
+function renderOverview(state: GamesState | GamesState[], route = "/u/erik") {
 	const states = Array.isArray(state) ? state : [state];
 	const router = createMemoryRouter(
 		[
@@ -60,7 +60,7 @@ function renderOverview(state: GamesState | GamesState[]) {
 				children: [{ index: true, element: <OverviewPage /> }]
 			}
 		],
-		{ initialEntries: ["/u/erik"] }
+		{ initialEntries: [route] }
 	);
 	return render(
 		<TooltipProvider>
@@ -445,5 +445,55 @@ describe("OverviewPage", () => {
 				"After a loss you score 0%, down from 50% overall: you give back 50% on the game right after a defeat."
 			)
 		).toBeInTheDocument();
+	});
+});
+
+describe("compare with another player", () => {
+	it("offers the field but no comparison until a name is given", () => {
+		// GIVEN the overview with no query param
+		const testSubject = renderOverview(makeState({ status: "ready", games: [makeGame()] }));
+
+		// WHEN it renders
+		// THEN the field is there and nothing is compared yet
+		expect(testSubject.getByLabelText("Compare with")).toBeInTheDocument();
+		expect(testSubject.queryByText(/Compared with/)).not.toBeInTheDocument();
+	});
+
+	it("opens the comparison from the query param", () => {
+		// GIVEN a URL that already names a rival
+		const testSubject = renderOverview(
+			makeState({ status: "ready", games: [makeGame()] }),
+			"/u/erik?compare=magnus"
+		);
+
+		// THEN the comparison is on screen from the first paint
+		expect(testSubject.getByText("Compared with magnus")).toBeInTheDocument();
+	});
+});
+
+describe("compare wiring", () => {
+	it("puts the submitted name in the URL", async () => {
+		// GIVEN the overview with a ready history
+		const user = userEvent.setup();
+		renderOverview(makeState({ status: "ready", games: [makeGame()] }));
+
+		// WHEN a rival is submitted
+		await user.type(screen.getByLabelText("Compare with"), "magnus{Enter}");
+
+		// THEN the comparison opens for that player
+		expect(await screen.findByText("Compared with magnus")).toBeInTheDocument();
+	});
+
+	it("clears the comparison on request", async () => {
+		// GIVEN a comparison already open and settled
+		const user = userEvent.setup();
+		renderOverview(makeState({ status: "ready", games: [makeGame()] }), "/u/erik?compare=magnus");
+		expect(await screen.findByText("Could not read that player")).toBeInTheDocument();
+
+		// WHEN Clear is pressed
+		await user.click(screen.getByRole("button", { name: /Clear/ }));
+
+		// THEN the section goes away
+		expect(screen.queryByText("Compared with magnus")).not.toBeInTheDocument();
 	});
 });

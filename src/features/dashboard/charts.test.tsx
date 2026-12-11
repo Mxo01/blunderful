@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "@testing-library/react";
 import type { AccuracyPoint, OpeningRow, RatingPoint, ScoreBucket } from "@/lib/chesscom/stats";
 import { formatDayMonth, formatMonthYear } from "@/lib/format";
-import { AccuracyChart, OpeningChart, PerformanceChart, RatingChart } from "./charts";
+import { AccuracyChart, CompareChart, OpeningChart, PerformanceChart, RatingChart } from "./charts";
 
 const STUB = vi.hoisted(() => ({
 	tick: Date.UTC(2025, 0, 10, 18, 30),
@@ -209,5 +209,25 @@ describe("AccuracyChart", () => {
 		// THEN the tooltip keeps one decimal and the heading is the play date
 		expect(testSubject.getByText("81.3%")).toBeInTheDocument();
 		expect(testSubject.getAllByText(formatDayMonth(STUB.tick)).length).toBeGreaterThan(0);
+	});
+});
+
+describe("CompareChart", () => {
+	it("labels the two lines with the players and formats both axes", () => {
+		// GIVEN one paired month
+		const points = [{ at: STUB.tick, mine: 1500, theirs: 1600 }];
+
+		// WHEN the comparison renders
+		const testSubject = render(
+			<CompareChart
+				points={points}
+				mineLabel="me"
+				theirsLabel="rival"
+			/>
+		);
+
+		// THEN the axis labels the month and the tooltip rounds the rating
+		expect(testSubject.getByTestId("x-axis")).toHaveTextContent(formatMonthYear(STUB.tick));
+		expect(testSubject.getByText("1503")).toBeInTheDocument();
 	});
 });
