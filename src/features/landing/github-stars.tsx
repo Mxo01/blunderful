@@ -1,5 +1,6 @@
 import { Star } from "lucide-react";
 import { useEffect, useState } from "react";
+import { GitHubMark } from "@/components/app/github-mark";
 import { Button } from "@/components/ui/button";
 import { fetchStars, GITHUB_REPO_URL, readCachedStars } from "@/lib/github";
 
@@ -47,11 +48,13 @@ export function GitHubStars() {
 					stars === null ? "Blunderful on GitHub" : `Blunderful on GitHub, ${stars} stars`
 				}
 			>
-				<Star
-					className="size-3.5"
-					fill="currentColor"
-					aria-hidden
-				/>
+				<span className="inline-flex items-center gap-1">
+					<GitHubMark className="size-3.5" />
+					<Star
+						className="size-3.5 fill-warning text-warning"
+						aria-hidden
+					/>
+				</span>
 				{/* Reserved width so the button does not resize when the count lands. */}
 				<span
 					className="inline-block min-w-8 text-right tabular-nums"
