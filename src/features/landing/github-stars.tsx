@@ -57,7 +57,7 @@ export function GitHubStars() {
 					<span>Star on GitHub</span>
 				</span>
 				<span
-					className="inline-flex min-w-12 items-center gap-0.5"
+					className="ml-auto inline-flex min-w-12 items-center justify-end gap-0.5"
 					aria-hidden
 				>
 					<span className="tabular-nums">{stars === null ? "" : COUNT_FORMAT.format(stars)}</span>
