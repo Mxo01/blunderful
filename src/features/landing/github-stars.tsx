@@ -31,8 +31,10 @@ function useStarCount() {
 	return stars;
 }
 
-export function GitHubStars() {
+/** Without a label it is the header chip: mark, count, star. With one, the count row. */
+export function GitHubStars({ label }: { label?: string }) {
 	const stars = useStarCount();
+	const name = label ?? "Blunderful on GitHub";
 
 	return (
 		<Button
@@ -44,23 +46,18 @@ export function GitHubStars() {
 				href={GITHUB_REPO_URL}
 				target="_blank"
 				rel="noreferrer noopener"
-				aria-label={
-					stars === null ? "Blunderful on GitHub" : `Blunderful on GitHub, ${stars} stars`
-				}
+				aria-label={stars === null ? name : `${name}, ${stars} stars`}
 			>
-				<span className="inline-flex items-center gap-1">
-					<GitHubMark className="size-3.5" />
-					<Star
-						className="size-3.5 fill-warning text-warning"
-						aria-hidden
-					/>
-				</span>
-				{/* Reserved width so the button does not resize when the count lands. */}
+				<GitHubMark className="size-3.5" />
+				{label ? <span>{label}</span> : null}
+				{/* Mark first, then one metric group with the star glued to the number and
+				    a reserved width so a count that arrives never detaches it. */}
 				<span
-					className="inline-block min-w-8 text-right tabular-nums"
+					className="inline-flex min-w-12 items-center gap-0.5"
 					aria-hidden
 				>
-					{stars === null ? "" : COUNT_FORMAT.format(stars)}
+					<span className="tabular-nums">{stars === null ? "" : COUNT_FORMAT.format(stars)}</span>
+					<Star className="size-3.5 fill-warning text-warning" />
 				</span>
 			</a>
 		</Button>

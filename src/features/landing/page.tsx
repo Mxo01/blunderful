@@ -17,6 +17,7 @@ import { Reveal } from "@/components/app/reveal";
 import { useTheme } from "@/components/app/theme";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { ClosingCta } from "./closing-cta";
 import { GitHubStars } from "./github-stars";
 import { Preview } from "./preview";
 import { UsernameForm } from "./username-form";
@@ -289,6 +290,8 @@ export function LandingPage() {
 						</ul>
 					</div>
 				</section>
+
+				<ClosingCta />
 			</main>
 
 			<Separator />
