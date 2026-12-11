@@ -60,6 +60,7 @@ export function GitHubStars() {
 					className="ml-auto inline-flex min-w-12 items-center justify-end gap-0.5"
 					aria-hidden
 				>
+					<span className="bg-current mr-1 h-4 w-px opacity-20" />
 					<span className="tabular-nums">{stars === null ? "" : COUNT_FORMAT.format(stars)}</span>
 					<Star className="size-3.5 fill-warning text-warning" />
 				</span>
