@@ -198,8 +198,7 @@ export const formatAccuracy = (value: number) => `${value.toFixed(1)}%`;
 
 function ScopeSelect({ scope, onChange }: { scope: Scope; onChange: (scope: Scope) => void }) {
 	return (
-		<div className="flex items-center gap-2">
-			<span className="text-muted-foreground text-[11px]">Cadence</span>
+		<div className="flex items-center">
 			<ClearableSelect
 				ariaLabel="Filter by cadence"
 				placeholder="Cadence"
@@ -313,7 +312,7 @@ export function ComparePanel({
 	const settled = rival !== "" && state.status === "ready";
 
 	return (
-		<div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 pb-6">
+		<div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6">
 			<CompareForm onCompare={onCompare} />
 			<ScopeSelect
 				scope={scope}
