@@ -17,6 +17,7 @@ import { Reveal } from "@/components/app/reveal";
 import { useTheme } from "@/components/app/theme";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { GitHubStars } from "./github-stars";
 import { Preview } from "./preview";
 import { UsernameForm } from "./username-form";
 
@@ -80,7 +81,7 @@ const WHAT_IT_DOES_NOT_DO: CardItem[] = [
 	{
 		icon: EyeOff,
 		title: "No tracking",
-		body: "No analytics, no cookies, no third-party scripts, no adverts. The only requests are the ones to chess.com, and the click you make to Lichess."
+		body: "No analytics, no cookies, no third-party scripts, no adverts. The only requests are the ones to chess.com, the star count from the public GitHub API, and the click you make to Lichess."
 	}
 ];
 
@@ -122,6 +123,7 @@ function LandingHeader() {
 					<span className="text-base font-semibold tracking-tight">Blunderful</span>
 				</Link>
 				<div className="ml-auto flex items-center gap-1">
+					<GitHubStars />
 					<Button
 						variant="ghost"
 						size="icon-sm"
