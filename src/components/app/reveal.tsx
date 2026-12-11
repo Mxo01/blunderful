@@ -8,9 +8,11 @@ interface RevealProps {
 }
 
 /**
- * Fades a block in when it enters the viewport and back out when it leaves, so
- * scrolling up replays the animation. Falls back to visible without
- * IntersectionObserver, so the page is never blank without JS.
+ * Fades a block in the first time it enters the viewport, leaving the block
+ * revealed afterwards. The entrance is one-way because the observer measures
+ * the same geometry it animates: hiding at the top edge pulls the block back
+ * inside the root margin, which re-intersects it and oscillates. Falls back to
+ * visible without IntersectionObserver, so the page is never blank without JS.
  */
 export function Reveal({ children, className, delay = 0 }: RevealProps) {
 	const ref = useRef<HTMLDivElement>(null);
@@ -22,8 +24,9 @@ export function Reveal({ children, className, delay = 0 }: RevealProps) {
 
 		const observer = new IntersectionObserver(
 			(entries) => {
-				const entry = entries[0];
-				if (entry) setVisible(entry.isIntersecting);
+				if (!entries[0]?.isIntersecting) return;
+				setVisible(true);
+				observer.disconnect();
 			},
 			// Threshold 0 keeps tall blocks from never reaching a ratio.
 			{ threshold: 0, rootMargin: "-8% 0px -8% 0px" }
