@@ -53,6 +53,7 @@ flowchart LR
 | `src/lib/chesscom/stats.ts`     | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure. |
 | `src/lib/lichess.ts`            | Builds the analysis URL. This is the one piece with a trap in it.                                                           |
 | `src/lib/storage.ts`            | `localStorage` cache: current month 10 minutes, past months 30 days.                                                        |
+| `src/lib/github.ts`             | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.     |
 | `src/app/`                      | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.             |
 | `src/features/<area>/`          | One folder per surface: `landing`, `dashboard`, `history`. A feature never imports from another feature.                    |
 | `src/components/ui/`            | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                              |
@@ -81,6 +82,10 @@ The landing shows no mock. It replays a real, public-domain game (Anderssen–Ki
 on a real board, and the button under it builds the same analysis URL the app builds for your
 games, so the link follows the ply you are looking at. A screenshot would go stale and lie;
 this cannot.
+
+The closing block is where the app points outward: the star count, a bug report on the GitHub issue
+form, Reddit and X share intents, a Lichess donation and Buy Me a Coffee. All of them are plain
+links, so nothing fires unless you click.
 
 ## Stack
 
@@ -136,6 +141,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   too, the proxy needs a cache in front of it (the Function sets `Cache-Control`, but edge caching
   of the upstream response is not configured yet).
 - `accuracies` is present on roughly half the games; the cards say how many they are based on.
+- The star count comes from the anonymous GitHub API, 60 requests an hour per IP, which is why it
+  is cached for an hour.
 - Time pressure needs the `%clk` comments in the PGN. Games without them are simply excluded.
 - Twelve months is a lot of games for an active player: the first sync is serial and takes a
   while, later visits read the cache.
@@ -143,7 +150,7 @@ directory. The build settings live in Cloudflare, not in the repo.
 
 ## Quality
 
-- **Unit tests**: 32 files, 321 tests, `vp test run --coverage` gated at **100% on statements,
+- **Unit tests**: 36 files, 406 tests, `vp test run --coverage` gated at **100% on statements,
   branches, functions and lines**. The only exclusions are the vendored shadcn primitives,
   `main.tsx` and the test helpers.
 - **CI** (`.github/workflows/ci.yml`): on every pull request into `main` it runs the production

@@ -1,11 +1,28 @@
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vite-plus/test";
+import { HttpResponse, http } from "msw";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { renderWithProviders } from "@/test/render";
+import { server } from "@/test/server";
 import { LandingPage } from "./page";
 
 const CURRENT_YEAR = new Date().getFullYear();
+const API_URL = "https://api.github.com/repos/Mxo01/blunderful";
+const NO_STARS = 0;
+const CORS_HEADERS = {
+	"Access-Control-Allow-Origin": "*",
+	"Access-Control-Allow-Methods": "GET"
+};
 
 describe("LandingPage", () => {
+	beforeEach(() => {
+		// The closing CTA asks GitHub for the star count: answer it so the page
+		// renders without an unhandled request.
+		server.use(
+			http.options(API_URL, () => new HttpResponse(null, { status: 204, headers: CORS_HEADERS })),
+			http.get(API_URL, () => HttpResponse.json({ stargazers_count: NO_STARS }))
+		);
+	});
+
 	it("renders every section once", () => {
 		// GIVEN the landing page
 		const testSubject = renderWithProviders(<LandingPage />);
