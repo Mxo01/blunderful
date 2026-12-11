@@ -54,7 +54,7 @@ describe("Reveal", () => {
 		expect(wrapper?.style.getPropertyValue("--reveal-delay")).toBe("120ms");
 	});
 
-	it("starts hidden, reveals on intersect and hides again on leave", () => {
+	it("starts hidden, reveals on intersect and never hides again", () => {
 		// GIVEN a working IntersectionObserver
 		const observers = stubIntersectionObserver();
 
@@ -78,11 +78,14 @@ describe("Reveal", () => {
 		// THEN it becomes visible
 		expect(wrapper).toHaveAttribute("data-visible", "true");
 
-		// WHEN it leaves the viewport
+		// WHEN a later non-intersecting entry arrives
 		act(() => observer.callback(entries(false), {} as IntersectionObserver));
 
-		// THEN it hides again
-		expect(wrapper).toHaveAttribute("data-visible", "false");
+		// THEN it stays revealed instead of oscillating at the edge
+		expect(wrapper).toHaveAttribute("data-visible", "true");
+
+		// AND the observer is gone, so the loop cannot restart
+		expect(observer.disconnect).toHaveBeenCalledTimes(1);
 	});
 
 	it("ignores an empty entry list and disconnects on unmount", () => {
