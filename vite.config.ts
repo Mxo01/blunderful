@@ -284,6 +284,9 @@ export default defineConfig({
 		alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) }
 	},
 	test: {
+		// The landing preview walks a 45-ply game with userEvent: fine locally,
+		// over the 5s default on a cold CI runner.
+		testTimeout: 15000,
 		environment: "happy-dom",
 		setupFiles: ["./src/test/setup.ts"],
 		include: ["src/**/*.test.{ts,tsx}"],
