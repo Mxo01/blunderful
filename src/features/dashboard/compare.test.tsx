@@ -7,7 +7,14 @@ import { renderWithProviders } from "@/test/render";
 import { makeGame } from "@/test/fixtures";
 import type { Game } from "@/lib/chesscom/types";
 import { computeKpis } from "@/lib/chesscom/stats";
-import { CompareForm, ComparePanel, CompareSheet, comparisonRows, type Scope } from "./compare";
+import {
+	CompareForm,
+	ComparePanel,
+	CompareSheet,
+	comparisonRows,
+	formatAccuracy,
+	type Scope
+} from "./compare";
 
 const ARCHIVES = "http://localhost:3000/chesscom/player/erik/games/archives";
 const MONTH = "http://localhost:3000/chesscom/player/erik/games/2025/01";
@@ -321,5 +328,44 @@ describe("CompareSheet", () => {
 
 		// THEN the comparison starts from scratch
 		expect(await screen.findByText("Nobody to compare with yet")).toBeInTheDocument();
+	});
+});
+
+describe("scope change", () => {
+	it("hands the chosen cadence back to the panel", async () => {
+		// GIVEN a rendered panel
+		const user = userEvent.setup();
+		const onScopeChange = vi.fn<(scope: Scope) => void>();
+		renderPanel({ onScopeChange });
+
+		// WHEN another cadence is picked
+		await user.click(screen.getByRole("combobox", { name: "Filter by cadence" }));
+		await user.click(await screen.findByRole("option", { name: "Bullet" }));
+
+		// THEN the panel is told about it
+		expect(onScopeChange).toHaveBeenCalledWith("bullet");
+	});
+
+	it("clears the cadence back to everything", async () => {
+		// GIVEN a panel already scoped to bullet
+		const user = userEvent.setup();
+		const onScopeChange = vi.fn<(scope: Scope) => void>();
+		renderPanel({ scope: "bullet", onScopeChange });
+
+		// WHEN the clear button next to the select is pressed
+		await user.click(screen.getByRole("button", { name: "Clear cadence filter" }));
+
+		// THEN everything is in scope again
+		expect(onScopeChange).toHaveBeenCalledWith("all");
+	});
+});
+
+describe("formatAccuracy", () => {
+	it("keeps one decimal and the percent sign", () => {
+		// GIVEN a monthly average
+		const testSubject = formatAccuracy;
+
+		// THEN it renders as a percentage
+		expect(testSubject(81.26)).toBe("81.3%");
 	});
 });
