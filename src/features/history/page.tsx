@@ -1,14 +1,13 @@
-import { Search, SlidersHorizontal, Timer, User, X } from "lucide-react";
+import { Search, SlidersHorizontal, Timer, User } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useOutletContext } from "react-router";
 import { EmptyState } from "@/components/app/empty-state";
+import { ClearableSelect } from "@/components/app/clearable-select";
 import { ColourMark, ResultMark } from "@/components/app/game-marks";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CadenceChip, TIME_CLASS_ICON } from "@/components/app/time-class-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import type { ReactNode } from "react";
 import type { GamesState } from "@/app/use-games";
 import { analysisLink } from "@/lib/lichess";
 import type { Game, Outcome, TimeClass } from "@/lib/chesscom/types";
@@ -122,10 +121,6 @@ export function HistoryPage() {
 						setResult(value as Outcome | "all");
 						setLimit(PAGE_SIZE);
 					}}
-					onClear={() => {
-						setResult("all");
-						setLimit(PAGE_SIZE);
-					}}
 				/>
 
 				<ClearableSelect
@@ -159,10 +154,6 @@ export function HistoryPage() {
 						setColor(value as "all" | "white" | "black");
 						setLimit(PAGE_SIZE);
 					}}
-					onClear={() => {
-						setColor("all");
-						setLimit(PAGE_SIZE);
-					}}
 				/>
 
 				<ClearableSelect
@@ -185,10 +176,6 @@ export function HistoryPage() {
 					}))}
 					onChange={(value) => {
 						setTimeClass(value as TimeClass | "all");
-						setLimit(PAGE_SIZE);
-					}}
-					onClear={() => {
-						setTimeClass("all");
 						setLimit(PAGE_SIZE);
 					}}
 				/>
@@ -331,77 +318,6 @@ export function HistoryPage() {
 					) : null}
 				</>
 			)}
-		</div>
-	);
-}
-
-interface ClearableOption {
-	value: string;
-	label: string;
-	icon?: ReactNode;
-}
-
-interface ClearableSelectProps {
-	ariaLabel: string;
-	placeholder: string;
-	value: string;
-	options: ClearableOption[];
-	className?: string;
-	onChange: (value: string) => void;
-	onClear: () => void;
-}
-
-/** A filter with no "All" entry: empty means everything, and X clears it. */
-function ClearableSelect({
-	ariaLabel,
-	placeholder,
-	value,
-	options,
-	className,
-	onChange,
-	onClear
-}: ClearableSelectProps) {
-	const selected = options.find((option) => option.value === value);
-
-	return (
-		<div className="flex items-center">
-			<Select
-				value={value}
-				onValueChange={onChange}
-			>
-				<SelectTrigger
-					size="sm"
-					className={cn(selected && "rounded-r-none", className)}
-					aria-label={ariaLabel}
-				>
-					<span className={cn("truncate", !selected && "text-muted-foreground")}>
-						{selected ? selected.label : placeholder}
-					</span>
-				</SelectTrigger>
-				<SelectContent>
-					{options.map((option) => (
-						<SelectItem
-							key={option.value}
-							value={option.value}
-						>
-							<span className="flex items-center gap-2">
-								{option.icon}
-								{option.label}
-							</span>
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-			{selected ? (
-				<button
-					type="button"
-					onClick={onClear}
-					aria-label={`Clear ${ariaLabel.replace("Filter by ", "")} filter`}
-					className="focus-ring border-input text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-7 shrink-0 items-center justify-center rounded-r-md border border-l-0 transition-colors"
-				>
-					<X className="size-3.5" />
-				</button>
-			) : null}
 		</div>
 	);
 }

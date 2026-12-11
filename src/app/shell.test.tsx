@@ -257,3 +257,27 @@ describe("AppShell", () => {
 		expect(testSubject.container.querySelector(".animate-pulse")).toBeNull();
 	});
 });
+
+describe("compare entry point", () => {
+	it("sits next to refresh and opens the sheet", async () => {
+		// GIVEN a synced player
+		const user = userEvent.setup();
+		const month = currentMonth();
+		server.use(
+			profileWithTitle(),
+			http.get(ARCHIVES_URL, () => HttpResponse.json({ archives: [archiveUrl(month)] })),
+			http.get(monthUrl(month), () => HttpResponse.json({ games: [] }))
+		);
+		const testSubject = renderShell("/u/erik");
+
+		// THEN the button is there beside Refresh
+		const compare = testSubject.getByRole("button", { name: /Compare/ });
+		expect(compare).toBeInTheDocument();
+
+		// WHEN it is pressed
+		await user.click(compare);
+
+		// THEN the sheet opens with the empty state
+		expect(await testSubject.findByText("Nobody to compare with yet")).toBeInTheDocument();
+	});
+});

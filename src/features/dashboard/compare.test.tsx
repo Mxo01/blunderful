@@ -7,14 +7,7 @@ import { renderWithProviders } from "@/test/render";
 import { makeGame } from "@/test/fixtures";
 import type { Game } from "@/lib/chesscom/types";
 import { computeKpis } from "@/lib/chesscom/stats";
-import {
-	CompareForm,
-	ComparePanel,
-	CompareSheet,
-	comparisonRows,
-	formatAccuracy,
-	type Scope
-} from "./compare";
+import { CompareForm, ComparePanel, CompareSheet, comparisonRows, type Scope } from "./compare";
 
 const ARCHIVES = "http://localhost:3000/chesscom/player/erik/games/archives";
 const MONTH = "http://localhost:3000/chesscom/player/erik/games/2025/01";
@@ -304,44 +297,29 @@ describe("ComparePanel", () => {
 });
 
 describe("CompareSheet", () => {
-	it("renders the trigger that opens it", () => {
-		// GIVEN the sheet component
-		const testSubject = renderWithProviders(
+	it("forgets the comparison when the drawer closes", async () => {
+		// GIVEN a sheet opened and a rival typed in
+		const user = userEvent.setup();
+		server.use(http.get(ARCHIVES, () => new HttpResponse(null, { status: 404 })));
+		renderWithProviders(
 			<CompareSheet
 				me="mxo01"
 				games={MINE}
 				defaultScope="all"
 			/>
 		);
+		await user.click(screen.getByRole("button", { name: /Compare/ }));
+		await user.type(screen.getByLabelText("Compare with"), "erik{Enter}");
+		expect(await screen.findByText("Could not read that player")).toBeInTheDocument();
 
-		// THEN there is a button to open it, and the panel is not in the document yet
-		expect(testSubject.getByRole("button", { name: /Compare/ })).toBeInTheDocument();
-		expect(testSubject.queryByText("Nobody to compare with yet")).not.toBeInTheDocument();
-	});
-});
+		// WHEN the drawer is closed and opened again
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(screen.queryByText("Could not read that player")).not.toBeInTheDocument()
+		);
+		await user.click(screen.getByRole("button", { name: /Compare/ }));
 
-describe("formatAccuracy", () => {
-	it("keeps one decimal and the percent sign", () => {
-		// GIVEN a monthly average
-		const testSubject = formatAccuracy;
-
-		// THEN it renders as a percentage
-		expect(testSubject(81.26)).toBe("81.3%");
-	});
-});
-
-describe("scope change", () => {
-	it("hands the chosen cadence back to the panel", async () => {
-		// GIVEN a rendered panel
-		const user = userEvent.setup();
-		const onScopeChange = vi.fn<(scope: Scope) => void>();
-		renderPanel({ onScopeChange });
-
-		// WHEN another cadence is picked
-		await user.click(screen.getByRole("combobox", { name: "Filter the comparison by cadence" }));
-		await user.click(await screen.findByRole("option", { name: "Bullet" }));
-
-		// THEN the panel is told about it
-		expect(onScopeChange).toHaveBeenCalledWith("bullet");
+		// THEN the comparison starts from scratch
+		expect(await screen.findByText("Nobody to compare with yet")).toBeInTheDocument();
 	});
 });

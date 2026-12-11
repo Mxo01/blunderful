@@ -447,26 +447,3 @@ describe("OverviewPage", () => {
 		).toBeInTheDocument();
 	});
 });
-
-describe("compare entry point", () => {
-	it("offers the comparison without touching the dashboard itself", () => {
-		// GIVEN the overview with a ready history
-		const testSubject = renderOverview(makeState({ status: "ready", games: [makeGame()] }));
-
-		// THEN there is a button that opens it, and no comparison card in the page
-		expect(testSubject.getByRole("button", { name: /Compare/ })).toBeInTheDocument();
-		expect(testSubject.queryByText(/Compared with/)).not.toBeInTheDocument();
-	});
-
-	it("opens the comparison sheet on click", async () => {
-		// GIVEN the overview
-		const user = userEvent.setup();
-		renderOverview(makeState({ status: "ready", games: [makeGame()] }));
-
-		// WHEN the button is pressed
-		await user.click(screen.getByRole("button", { name: /Compare/ }));
-
-		// THEN the sheet is in the document
-		expect(await screen.findByRole("dialog")).toBeInTheDocument();
-	});
-});

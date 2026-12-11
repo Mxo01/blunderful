@@ -12,11 +12,10 @@ import {
 	Trophy
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useOutletContext, useParams } from "react-router";
+import { useOutletContext } from "react-router";
 import { ChartCard } from "@/components/app/chart-card";
 import { TIME_CLASS_ICON } from "@/components/app/time-class-icon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CompareSheet } from "./compare";
 import { LastGames } from "./last-games";
 import { EmptyState } from "@/components/app/empty-state";
 import { KpiCard } from "@/components/app/kpi-card";
@@ -45,7 +44,6 @@ type ClassFilter = TimeClass | "all";
 export function OverviewPage() {
 	const state = useOutletContext<GamesState>();
 	const [filter, setFilter] = useState<ClassFilter>("all");
-	const { username = "" } = useParams();
 
 	const games = state.games;
 	const filtered = useMemo(
@@ -141,11 +139,6 @@ export function OverviewPage() {
 						/>
 					))}
 				</div>
-				<CompareSheet
-					me={username}
-					games={games}
-					defaultScope={filter}
-				/>
 			</div>
 
 			<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

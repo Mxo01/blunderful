@@ -1,10 +1,10 @@
-import { Users } from "lucide-react";
+import { ArrowRight, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useGamesSync } from "@/app/use-games";
+import { ClearableSelect } from "@/components/app/clearable-select";
 import { EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import {
 	Sheet,
 	SheetContent,
@@ -14,6 +14,7 @@ import {
 	SheetTrigger
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TIME_CLASS_ICON } from "@/components/app/time-class-icon";
 import { computeKpis, monthlyAccuracy, monthlyRating, pairMonthly } from "@/lib/chesscom/stats";
 import type { Game, TimeClass } from "@/lib/chesscom/types";
 import { formatDecimal, formatPercent, timeClassLabel } from "@/lib/format";
@@ -126,6 +127,7 @@ interface CompareFormProps {
 export function CompareForm({ onCompare }: CompareFormProps) {
 	const [value, setValue] = useState("");
 	const [error, setError] = useState("");
+	const hasValue = value.trim().length > 0;
 
 	function submit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -147,29 +149,38 @@ export function CompareForm({ onCompare }: CompareFormProps) {
 			aria-label="Compare with another player"
 			className="flex flex-col gap-1.5"
 		>
-			<label
-				htmlFor="compare-with"
-				className="text-muted-foreground text-[11px]"
-			>
-				Compare with
-			</label>
-			<Input
-				id="compare-with"
-				name="compare"
-				value={value}
-				onChange={(event) => {
-					setValue(event.target.value);
-					if (error) setError("");
-				}}
-				placeholder="chess.com username"
-				autoComplete="off"
-				autoCapitalize="none"
-				spellCheck={false}
-				enterKeyHint="search"
-				aria-invalid={error ? true : undefined}
-				aria-describedby={error ? "compare-error" : undefined}
-				className="text-base sm:text-sm"
-			/>
+			<div className="relative">
+				<label
+					htmlFor="compare-with"
+					className="sr-only"
+				>
+					Compare with
+				</label>
+				<Input
+					id="compare-with"
+					name="compare"
+					value={value}
+					onChange={(event) => {
+						setValue(event.target.value);
+						if (error) setError("");
+					}}
+					placeholder="chess.com username"
+					autoComplete="off"
+					autoCapitalize="none"
+					spellCheck={false}
+					enterKeyHint="search"
+					aria-invalid={error ? true : undefined}
+					aria-describedby={error ? "compare-error" : undefined}
+					className="h-10 pr-10 text-base sm:text-sm"
+				/>
+				<ArrowRight
+					aria-hidden
+					className={cn(
+						"text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 transition duration-200 motion-reduce:transition-none",
+						hasValue ? "translate-x-0 opacity-100" : "translate-x-1 opacity-0"
+					)}
+				/>
+			</div>
 			{error ? (
 				<p
 					id="compare-error"
@@ -186,34 +197,29 @@ export function CompareForm({ onCompare }: CompareFormProps) {
 export const formatAccuracy = (value: number) => `${value.toFixed(1)}%`;
 
 function ScopeSelect({ scope, onChange }: { scope: Scope; onChange: (scope: Scope) => void }) {
-	const label = scope === NO_FILTER ? "All cadences" : timeClassLabel(scope);
-
 	return (
 		<div className="flex items-center gap-2">
 			<span className="text-muted-foreground text-[11px]">Cadence</span>
-			<Select
+			<ClearableSelect
+				ariaLabel="Filter by cadence"
+				placeholder="Cadence"
 				value={scope}
-				onValueChange={(value) => onChange(value as Scope)}
-			>
-				<SelectTrigger
-					size="sm"
-					className="w-[130px]"
-					aria-label="Filter the comparison by cadence"
-				>
-					<span>{label}</span>
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem value={NO_FILTER}>All cadences</SelectItem>
-					{CLASSES.map((value) => (
-						<SelectItem
-							key={value}
-							value={value}
-						>
-							{timeClassLabel(value)}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
+				className="w-[136px]"
+				options={CLASSES.map((value) => {
+					const Icon = TIME_CLASS_ICON[value];
+					return {
+						value,
+						label: timeClassLabel(value),
+						icon: (
+							<Icon
+								className="size-3.5"
+								aria-hidden
+							/>
+						)
+					};
+				})}
+				onChange={(value) => onChange(value as Scope)}
+			/>
 		</div>
 	);
 }
@@ -232,13 +238,17 @@ export function CompareSheet({ me, games, defaultScope }: CompareSheetProps) {
 	return (
 		<Sheet
 			open={open}
-			onOpenChange={setOpen}
+			onOpenChange={(next) => {
+				setOpen(next);
+				// Closing the drawer forgets the comparison: reopening starts clean.
+				if (!next) {
+					setRival("");
+					setScope(defaultScope);
+				}
+			}}
 		>
 			<SheetTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-				>
+				<Button size="sm">
 					<Users
 						className="size-3.5"
 						aria-hidden
