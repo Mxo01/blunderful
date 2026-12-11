@@ -1,13 +1,20 @@
-import { Bug, Check, Copy } from "lucide-react";
+import { Bug, Check, ChevronDown, Coffee, Copy, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RedditMark } from "@/components/app/reddit-mark";
 import { Reveal } from "@/components/app/reveal";
 import { XMark } from "@/components/app/x-mark";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { GITHUB_REPO_URL } from "@/lib/github";
 import { GitHubStars } from "./github-stars";
 
 const LICHESS_DONATE_URL = "https://lichess.org/donate";
+const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/mxo01";
 const ISSUE_URL = `${GITHUB_REPO_URL}/issues/new`;
 const COPIED_RESET_MS = 2000;
 
@@ -47,66 +54,11 @@ export function ClosingCta() {
 						Blunderful is only the middleman: no engine of ours, every game is handed to Lichess,
 						which does the analysis. The point is the move from chess.com to Lichess, for players
 						who keep their games on chess.com and want to analyse them there. The code ships under
-						the MIT licence and stays open source, so feedback and contributions are welcome.{" "}
-						<a
-							href={LICHESS_DONATE_URL}
-							target="_blank"
-							rel="noreferrer noopener"
-							className="focus-ring decoration-warning hover:decoration-danger rounded-sm underline underline-offset-4 transition-colors"
-						>
-							Donate to Lichess
-						</a>
+						the MIT licence and stays open source, so feedback and contributions are welcome.
 					</p>
 
 					<div className="mt-6 flex flex-wrap items-center gap-2">
 						<GitHubStars />
-						<Button
-							asChild
-							variant="outline"
-							size="sm"
-						>
-							<a
-								href={X_SHARE_URL}
-								target="_blank"
-								rel="noreferrer noopener"
-							>
-								<XMark className="size-3.5" />
-								Share on X
-							</a>
-						</Button>
-						<Button
-							asChild
-							variant="outline"
-							size="sm"
-						>
-							<a
-								href={REDDIT_SHARE_URL}
-								target="_blank"
-								rel="noreferrer noopener"
-							>
-								<RedditMark className="size-3.5" />
-								Share on Reddit
-							</a>
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							className="min-w-25"
-							onClick={() => void copyLink()}
-						>
-							{copied ? (
-								<Check
-									className="text-success size-3.5"
-									aria-hidden
-								/>
-							) : (
-								<Copy
-									className="size-3.5"
-									aria-hidden
-								/>
-							)}
-							{copied ? "Copied" : "Copy link"}
-						</Button>
 						<Button
 							asChild
 							variant="outline"
@@ -122,6 +74,106 @@ export function ClosingCta() {
 									aria-hidden
 								/>
 								Report a bug
+							</a>
+						</Button>
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									variant="outline"
+									size="sm"
+									className="min-w-28"
+								>
+									{copied ? (
+										<Check
+											className="text-success size-3.5"
+											aria-hidden
+										/>
+									) : (
+										<Share2
+											className="size-3.5"
+											aria-hidden
+										/>
+									)}
+									{copied ? "Copied" : "Share"}
+									<ChevronDown
+										className="size-3.5 opacity-60"
+										aria-hidden
+									/>
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent
+								align="start"
+								sideOffset={4}
+							>
+								<DropdownMenuItem onSelect={() => void copyLink()}>
+									{copied ? (
+										<Check
+											className="text-success size-3.5"
+											aria-hidden
+										/>
+									) : (
+										<Copy
+											className="size-3.5"
+											aria-hidden
+										/>
+									)}
+									Copy link
+								</DropdownMenuItem>
+								<DropdownMenuItem asChild>
+									<a
+										href={REDDIT_SHARE_URL}
+										target="_blank"
+										rel="noreferrer noopener"
+									>
+										<RedditMark className="size-3.5" />
+										Share on Reddit
+									</a>
+								</DropdownMenuItem>
+								<DropdownMenuItem asChild>
+									<a
+										href={X_SHARE_URL}
+										target="_blank"
+										rel="noreferrer noopener"
+									>
+										<XMark className="size-3.5" />
+										Share on X
+									</a>
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+
+					<div className="mt-4 flex flex-wrap items-center gap-2">
+						<a
+							href={BUY_ME_A_COFFEE_URL}
+							target="_blank"
+							rel="noreferrer noopener"
+							className="focus-ring bg-warning text-on-warning hover:bg-warning/90 inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-medium transition-all"
+						>
+							<Coffee
+								className="size-4"
+								aria-hidden
+							/>
+							Buy me a coffee
+						</a>
+						<Button
+							asChild
+							variant="outline"
+							size="sm"
+						>
+							<a
+								href={LICHESS_DONATE_URL}
+								target="_blank"
+								rel="noreferrer noopener"
+							>
+								<img
+									src="/brand/lichess.png"
+									alt=""
+									width={14}
+									height={14}
+									className="size-3.5 rounded-[3px]"
+								/>
+								Donate to Lichess
 							</a>
 						</Button>
 					</div>

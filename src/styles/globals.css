@@ -29,6 +29,7 @@
 	--success: oklch(0.48 0.12 155);
 	--danger: oklch(0.56 0.19 28);
 	--warning: oklch(0.72 0.14 75);
+	--on-warning: oklch(0.19 0.007 80);
 	--ring: oklch(0.6 0.09 45);
 
 	/* Board colours, close enough to Lichess to feel familiar. */
@@ -67,6 +68,7 @@
 	--success: oklch(0.7 0.14 155);
 	--danger: oklch(0.68 0.18 28);
 	--warning: oklch(0.8 0.13 80);
+	--on-warning: oklch(0.19 0.007 80);
 	--ring: oklch(0.7 0.1 45);
 
 	--board-light: oklch(0.63 0.02 85);
@@ -104,6 +106,7 @@
 	--color-success: var(--success);
 	--color-danger: var(--danger);
 	--color-warning: var(--warning);
+	--color-on-warning: var(--on-warning);
 	--color-ring: var(--ring);
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
