@@ -32,10 +32,11 @@ function useStarCount() {
 }
 
 /**
- * The closing CTA's GitHub link: mark and label, then the count and gold star,
- * all in the button's own inline flow so the pill fits its content. The count is
- * the only live part, and it lands inside a reserved width so the star never
- * shifts when it arrives.
+ * The closing CTA's GitHub link: mark and label, a hairline divider, then the
+ * count and gold star. The pill is a fixed 184px so `justify-between` can split
+ * the leftover evenly around the divider instead of letting it ride on the
+ * metric. A longer count eats that leftover from both gaps, and past a handful
+ * of digits the star shifts; that is the cost of the fixed box.
  */
 export function GitHubStars() {
 	const stars = useStarCount();
@@ -45,6 +46,7 @@ export function GitHubStars() {
 			asChild
 			variant="outline"
 			size="sm"
+			className="w-[184px] justify-between"
 		>
 			<a
 				href={GITHUB_REPO_URL}
@@ -57,10 +59,13 @@ export function GitHubStars() {
 					<span>Star on GitHub</span>
 				</span>
 				<span
-					className="ml-auto inline-flex min-w-12 items-center justify-end gap-0.5"
+					className="bg-current h-4 w-px opacity-20"
+					aria-hidden
+				/>
+				<span
+					className="inline-flex items-center gap-0.5"
 					aria-hidden
 				>
-					<span className="bg-current mr-1 h-4 w-px opacity-20" />
 					<span className="tabular-nums">{stars === null ? "" : COUNT_FORMAT.format(stars)}</span>
 					<Star className="size-3.5 fill-warning text-warning" />
 				</span>
