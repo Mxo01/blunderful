@@ -1,5 +1,6 @@
 import { Bug, Check, ChevronDown, Coffee, Copy, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { LichessMark } from "@/components/app/lichess-mark";
 import { RedditMark } from "@/components/app/reddit-mark";
 import { Reveal } from "@/components/app/reveal";
 import { XMark } from "@/components/app/x-mark";
@@ -63,6 +64,7 @@ export function ClosingCta() {
 							asChild
 							variant="outline"
 							size="sm"
+							className="w-full justify-start sm:w-auto"
 						>
 							<a
 								href={ISSUE_URL}
@@ -81,20 +83,22 @@ export function ClosingCta() {
 								<Button
 									variant="outline"
 									size="sm"
-									className="min-w-28"
+									className="w-full justify-between sm:w-auto sm:min-w-52"
 								>
-									{copied ? (
-										<Check
-											className="text-success size-3.5"
-											aria-hidden
-										/>
-									) : (
-										<Share2
-											className="size-3.5"
-											aria-hidden
-										/>
-									)}
-									{copied ? "Copied" : "Share"}
+									<span className="inline-flex items-center gap-2">
+										{copied ? (
+											<Check
+												className="text-success size-3.5"
+												aria-hidden
+											/>
+										) : (
+											<Share2
+												className="size-3.5"
+												aria-hidden
+											/>
+										)}
+										{copied ? "Copied" : "Share"}
+									</span>
 									<ChevronDown
 										className="size-3.5 opacity-60"
 										aria-hidden
@@ -159,20 +163,13 @@ export function ClosingCta() {
 						<Button
 							asChild
 							variant="outline"
-							size="sm"
 						>
 							<a
 								href={LICHESS_DONATE_URL}
 								target="_blank"
 								rel="noreferrer noopener"
 							>
-								<img
-									src="/brand/lichess.png"
-									alt=""
-									width={14}
-									height={14}
-									className="size-3.5 rounded-[3px]"
-								/>
+								<LichessMark className="size-4" />
 								Donate to Lichess
 							</a>
 						</Button>
