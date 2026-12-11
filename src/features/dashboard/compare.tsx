@@ -246,7 +246,11 @@ export function CompareSheet({ me, games, defaultScope }: CompareSheetProps) {
 					Compare
 				</Button>
 			</SheetTrigger>
-			<SheetContent side="right">
+			{/* Bottom sheet on a phone, right-hand drawer on a desktop. */}
+			<SheetContent
+				side="bottom"
+				className="sm:inset-y-0 sm:right-0 sm:left-auto sm:h-full sm:w-[38rem] sm:rounded-none sm:border-t-0 sm:border-l"
+			>
 				<SheetHeader>
 					<SheetTitle>Compare with another player</SheetTitle>
 					<SheetDescription>
