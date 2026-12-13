@@ -96,9 +96,10 @@ function PlayerHeader({ username, profile, state }: PlayerHeaderProps) {
 				<PlayerAvatar src={profile?.avatar} />
 				<div className="flex flex-col gap-1">
 					<div className="flex items-center gap-2">
-						{/* chess.com normalises its handles to lowercase; show what the
-						    visitor typed in the URL instead. */}
-						<h1 className="text-3xl font-semibold tracking-tight">{username}</h1>
+						{/* chess.com owns the spelling of a handle, so it wins over the URL. */}
+						<h1 className="text-3xl font-semibold tracking-tight">
+							{profile?.username ?? username}
+						</h1>
 						{profile?.title ? <Badge variant="outline">{profile.title}</Badge> : null}
 					</div>
 					<p className="text-muted-foreground text-xs">
@@ -115,7 +116,7 @@ function PlayerHeader({ username, profile, state }: PlayerHeaderProps) {
 
 			<div className="flex items-center gap-2">
 				<CompareSheet
-					me={username}
+					me={profile?.username ?? username}
 					games={state.games}
 					defaultScope="all"
 				/>

@@ -9,6 +9,9 @@ export function usePlayerProfile(username: string): PlayerProfile | null {
 	const [profile, setProfile] = useState<PlayerProfile | null>(null);
 
 	useEffect(() => {
+		// An empty handle means "no player chosen yet": nothing to look up.
+		if (username === "") return;
+
 		const controller = new AbortController();
 		fetchProfile(username, controller.signal)
 			.then((next) => {

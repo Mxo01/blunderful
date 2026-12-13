@@ -83,7 +83,7 @@ const profileWithTitle = () =>
 	);
 
 describe("AppShell", () => {
-	it("heads the page with the URL handle, syncs games and marks Overview active", async () => {
+	it("heads the page with the handle chess.com confirms, syncing on load", async () => {
 		// GIVEN a titled player and a sync whose month is still loading
 		const user = userEvent.setup();
 		const month = currentMonth();
@@ -102,7 +102,7 @@ describe("AppShell", () => {
 
 		const testSubject = renderShell("/u/Erik");
 
-		// THEN the typed handle is the heading, the sync is announced and refresh waits
+		// THEN the typed handle stands in while chess.com is still answering
 		expect(testSubject.getByRole("heading", { level: 1, name: "Erik" })).toBeInTheDocument();
 		expect(testSubject.getByText("Loading your games…")).toBeInTheDocument();
 		const refresh = testSubject.getByRole("button", { name: "Refresh" });
@@ -114,8 +114,9 @@ describe("AppShell", () => {
 		);
 		expect(testSubject.getByRole("link", { name: "Games" })).not.toHaveAttribute("aria-current");
 
-		// THEN the profile title lands as a badge
+		// THEN the profile title lands as a badge, and the heading wears chess.com's spelling
 		expect(await testSubject.findByText("GM")).toBeInTheDocument();
+		expect(testSubject.getByRole("heading", { level: 1, name: "erik" })).toBeInTheDocument();
 
 		// WHEN the month arrives
 		await act(async () => {
