@@ -9,6 +9,14 @@ const PROFILE_URL = "http://localhost:3000/chesscom/player/erik";
 const renderProfile = () => renderHook(() => usePlayerProfile("erik"));
 
 describe("usePlayerProfile", () => {
+	it("asks chess.com nothing while no handle is chosen", () => {
+		// GIVEN an empty handle, as before a comparison is picked
+		const { result: testSubject } = renderHook(() => usePlayerProfile(""));
+
+		// THEN no lookup is attempted and the placeholder stays
+		expect(testSubject.current).toBeNull();
+	});
+
 	it("exposes the profile once chess.com answers", async () => {
 		// GIVEN a public account with a title and an avatar
 		server.use(

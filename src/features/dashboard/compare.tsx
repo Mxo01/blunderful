@@ -1,6 +1,7 @@
 import { ArrowRight, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useGamesSync } from "@/app/use-games";
+import { usePlayerProfile } from "@/app/use-player-profile";
 import { ClearableSelect } from "@/components/app/clearable-select";
 import { EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ export interface ComparisonRow {
 const percent = (value: number) => formatPercent(value);
 const decimal = (value: number | null, digits = 1) =>
 	value === null ? "n/a" : formatDecimal(value, digits);
+const CHART_TITLE = "text-muted-foreground text-sm";
 
 function verdict(
 	mine: number | null,
@@ -296,6 +298,8 @@ export function ComparePanel({
 	onCompare
 }: ComparePanelProps) {
 	const state = useGamesSync(rival, SYNCED_MONTHS);
+	const rivalProfile = usePlayerProfile(rival);
+	const rivalName = rivalProfile?.username ?? rival;
 
 	const mineGames = useMemo(
 		() => games.filter((game) => scope === NO_FILTER || game.timeClass === scope),
@@ -353,14 +357,14 @@ export function ComparePanel({
 				<EmptyState
 					icon={Users}
 					title="No games found"
-					body={`${rival} has no finished games in the last twelve months.`}
+					body={`${rivalName} has no finished games in the last twelve months.`}
 				/>
 			) : null}
 
 			{settled && state.games.length > 0 ? (
 				<Comparison
 					me={me}
-					rival={rival}
+					rival={rivalName}
 					mineGames={mineGames}
 					theirGames={theirGames}
 				/>
@@ -449,10 +453,8 @@ function Comparison({ me, rival, mineGames, theirGames }: ComparisonProps) {
 				</tbody>
 			</table>
 
-			<div className="flex flex-col gap-1">
-				<p className="text-muted-foreground text-[11px]">
-					Monthly average rating — {me} against {rival}
-				</p>
+			<div className="flex flex-col gap-3">
+				<p className={CHART_TITLE}>Monthly average rating</p>
 				<CompareChart
 					points={ratingPoints}
 					mineLabel={me}
@@ -461,8 +463,8 @@ function Comparison({ me, rival, mineGames, theirGames }: ComparisonProps) {
 			</div>
 
 			{accuracyPoints.some((point) => point.mine !== null || point.theirs !== null) ? (
-				<div className="flex flex-col gap-1">
-					<p className="text-muted-foreground text-[11px]">Monthly average accuracy</p>
+				<div className="flex flex-col gap-3">
+					<p className={CHART_TITLE}>Monthly average accuracy</p>
 					<CompareChart
 						points={accuracyPoints}
 						mineLabel={me}

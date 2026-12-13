@@ -18,6 +18,7 @@ import {
 
 const ARCHIVES = "http://localhost:3000/chesscom/player/erik/games/archives";
 const MONTH = "http://localhost:3000/chesscom/player/erik/games/2025/01";
+const PROFILE = "http://localhost:3000/chesscom/player/erik";
 
 function makeRawGame(overrides: Record<string, unknown> = {}) {
 	return {
@@ -37,6 +38,7 @@ function makeRawGame(overrides: Record<string, unknown> = {}) {
 
 function serveRival(games: Record<string, unknown>[] = [makeRawGame()]) {
 	server.use(
+		http.get(PROFILE, () => HttpResponse.json({ username: "erik" })),
 		http.get(ARCHIVES, () =>
 			HttpResponse.json({ archives: ["https://api.chess.com/pub/player/erik/games/2025/01"] })
 		),
@@ -192,7 +194,10 @@ describe("ComparePanel", () => {
 
 	it("shows placeholders while the other player loads", () => {
 		// GIVEN a request that does not answer yet
-		server.use(http.get(ARCHIVES, () => new Promise<never>(() => {})));
+		server.use(
+			http.get(PROFILE, () => HttpResponse.json({ username: "erik" })),
+			http.get(ARCHIVES, () => new Promise<never>(() => {}))
+		);
 
 		// WHEN the panel mounts with a rival
 		renderPanel({ rival: "erik" });
@@ -203,7 +208,10 @@ describe("ComparePanel", () => {
 
 	it("reports a player that does not exist, with a retry", async () => {
 		// GIVEN chess.com answers 404
-		server.use(http.get(ARCHIVES, () => new HttpResponse(null, { status: 404 })));
+		server.use(
+			http.get(PROFILE, () => HttpResponse.json({ username: "erik" })),
+			http.get(ARCHIVES, () => new HttpResponse(null, { status: 404 }))
+		);
 		renderPanel({ rival: "erik" });
 
 		// THEN the failure is explained
@@ -232,8 +240,19 @@ describe("ComparePanel", () => {
 
 		// THEN the table carries both columns
 		await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
-		expect(screen.getByText("Monthly average rating — mxo01 against erik")).toBeInTheDocument();
+		expect(screen.getByText("Monthly average rating")).toBeInTheDocument();
 		expect(screen.getByText("Monthly average accuracy")).toBeInTheDocument();
+	});
+
+	it("spells the rival the way chess.com does, not the way it was typed", async () => {
+		// GIVEN a handle typed with the wrong case
+		serveRival();
+		renderPanel({ rival: "Erik" });
+
+		// THEN the column header carries chess.com's spelling
+		await waitFor(() =>
+			expect(screen.getByRole("columnheader", { name: "erik" })).toBeInTheDocument()
+		);
 	});
 
 	it("hides the accuracy chart when neither player reports it", async () => {
@@ -307,7 +326,10 @@ describe("CompareSheet", () => {
 	it("forgets the comparison when the drawer closes", async () => {
 		// GIVEN a sheet opened and a rival typed in
 		const user = userEvent.setup();
-		server.use(http.get(ARCHIVES, () => new HttpResponse(null, { status: 404 })));
+		server.use(
+			http.get(PROFILE, () => HttpResponse.json({ username: "erik" })),
+			http.get(ARCHIVES, () => new HttpResponse(null, { status: 404 }))
+		);
 		renderWithProviders(
 			<CompareSheet
 				me="mxo01"
