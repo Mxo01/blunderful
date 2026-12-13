@@ -25,6 +25,9 @@ import { formatDayMonth, formatMonthYear, formatPercent } from "@/lib/format";
 const percent = (value: number) => formatPercent(value, 0);
 const shortDate = (value: number) => formatDayMonth(value);
 
+/** Recharts hands ticks back as floats like 25.299999999999997, too wide for the axis. */
+const axisNumber = (value: number) => String(Math.round(value * 10) / 10);
+
 /** Without the year, a window that crosses new year reads backwards. */
 function dateTicks(points: { at: number }[]) {
 	const first = points[0]?.at;
@@ -267,6 +270,7 @@ export function AccuracyChart({ points }: { points: AccuracyPoint[] }) {
 						{...axisProps}
 						domain={["dataMin - 8", "dataMax + 8"]}
 						width={40}
+						tickFormatter={axisNumber}
 					/>
 					<Tooltip
 						cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1 }}
@@ -328,6 +332,7 @@ export function CompareChart({
 						{...axisProps}
 						domain={["dataMin - 30", "dataMax + 30"]}
 						width={44}
+						tickFormatter={axisNumber}
 					/>
 					<Tooltip
 						cursor={{ stroke: "var(--chart-grid)", strokeWidth: 1 }}

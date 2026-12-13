@@ -8,6 +8,8 @@ import { AccuracyChart, CompareChart, OpeningChart, PerformanceChart, RatingChar
 const STUB = vi.hoisted(() => ({
 	tick: Date.UTC(2025, 0, 10, 18, 30),
 	nextYearTick: Date.UTC(2026, 1, 3, 9, 15),
+	/** The float recharts actually produces for an axis tick. */
+	axisTick: 25.299999999999997,
 	payload: [
 		{ name: "Rating", value: 1502.6, dataKey: "rating", color: "#chart-2" },
 		{ name: "Average", value: 1490.4, dataKey: "average", color: "#chart-1" },
@@ -40,7 +42,7 @@ vi.mock("recharts", async () => {
 		<span data-testid="x-axis">{tickFormatter?.(STUB.tick)}</span>
 	);
 	const YAxis = ({ tickFormatter }: { tickFormatter?: (value: number) => string }) => (
-		<span data-testid="y-axis">{tickFormatter?.(62.4)}</span>
+		<span data-testid="y-axis">{tickFormatter?.(STUB.axisTick)}</span>
 	);
 	const Tooltip = ({ content }: { content?: ReactNode }) => {
 		if (!React.isValidElement(content)) return null;
@@ -194,8 +196,8 @@ describe("PerformanceChart", () => {
 
 		// THEN both value axes format their ticks
 		expect(testSubject.getAllByTestId("y-axis").map((axis) => axis.textContent)).toEqual([
-			"62.4",
-			"62.4%"
+			String(STUB.axisTick),
+			`${STUB.axisTick}%`
 		]);
 	});
 });
@@ -209,6 +211,8 @@ describe("AccuracyChart", () => {
 		// THEN the tooltip keeps one decimal and the heading is the play date
 		expect(testSubject.getByText("81.3%")).toBeInTheDocument();
 		expect(testSubject.getAllByText(formatDayMonth(STUB.tick)).length).toBeGreaterThan(0);
+		// AND the axis tick is rounded instead of printing the raw float
+		expect(testSubject.getByTestId("y-axis").textContent).toBe("25.3");
 	});
 });
 
@@ -229,6 +233,8 @@ describe("CompareChart", () => {
 		// THEN the axis labels the month and the tooltip rounds the rating
 		expect(testSubject.getByTestId("x-axis")).toHaveTextContent(formatMonthYear(STUB.tick));
 		expect(testSubject.getByText("1503")).toBeInTheDocument();
+		// AND the axis tick is rounded instead of printing the raw float
+		expect(testSubject.getByTestId("y-axis").textContent).toBe("25.3");
 	});
 });
 
