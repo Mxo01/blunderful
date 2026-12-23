@@ -34,6 +34,13 @@ const BASE_TARGET_ONE_LEFT_PX = BASE_NARROW_WIDTH_PX + CARD_GAP_PX;
 const BASE_TARGET_TWO_LEFT_PX = 2 * BASE_TARGET_ONE_LEFT_PX;
 const SM_TARGET_ONE_LEFT_PX = SM_NARROW_WIDTH_PX + CARD_GAP_PX;
 const WIDTH_TRANSITION_MS = 500;
+const PROGRAMMATIC_SETTLE_FALLBACK_MS = WIDTH_TRANSITION_MS + 300;
+const MANUAL_SETTLE_DEBOUNCE_MS = 140;
+const MANUAL_SCROLL_ALIGNED_PX = 2;
+const MANUAL_SCROLL_MISALIGNED_PX = 50;
+const TIE_SCROLL_PX = BASE_TARGET_ONE_LEFT_PX / 2;
+const WIDE_FALLBACK_VIEWPORT_PX = 740;
+const NARROW_FALLBACK_VIEWPORT_PX = 500;
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const ONE_STEP_LESSON: Lesson = {
 	id: "single-step",
@@ -87,14 +94,14 @@ function stubAnimationFrames() {
 	let nextId = 1;
 	const pending = new Map<number, FrameRequestCallback>();
 	const all = new Map<number, FrameRequestCallback>();
-	const request = vi.fn((callback: FrameRequestCallback) => {
+	const request = vi.fn<(callback: FrameRequestCallback) => number>((callback) => {
 		const id = nextId;
 		nextId += 1;
 		pending.set(id, callback);
 		all.set(id, callback);
 		return id;
 	});
-	const cancel = vi.fn((id: number) => {
+	const cancel = vi.fn<(id: number) => void>((id) => {
 		pending.delete(id);
 	});
 	vi.stubGlobal("requestAnimationFrame", request);
@@ -132,13 +139,15 @@ function stubAnimationFrames() {
 
 function stubWindowTimeouts({ returnNull = false }: { returnNull?: boolean } = {}) {
 	let nextId = 1;
-	const entries: Array<{ id: number; callback: TimerHandler; cleared: boolean }> = [];
+	const entries: Array<{ id: number; callback: TimerHandler; delay: number; cleared: boolean }> =
+		[];
 	const setTimeoutSpy = vi.spyOn(window, "setTimeout").mockImplementation(((
-		handler: TimerHandler
+		handler: TimerHandler,
+		delay?: number
 	) => {
 		const id = nextId;
 		nextId += 1;
-		entries.push({ id, callback: handler, cleared: false });
+		entries.push({ id, callback: handler, delay: delay ?? 0, cleared: false });
 		return (returnNull ? null : id) as number;
 	}) as typeof window.setTimeout);
 	const clearTimeoutSpy = vi.spyOn(window, "clearTimeout").mockImplementation(((id?: number) => {
@@ -213,7 +222,7 @@ function stubScrollMetrics(
 }
 
 function stubScrollTo(element: HTMLElement) {
-	const scrollTo = vi.fn();
+	const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
 	Object.defineProperty(element, "scrollTo", {
 		configurable: true,
 		value: scrollTo
@@ -261,6 +270,20 @@ function trimChildrenTo(track: HTMLUListElement, count: number) {
 		if (!last) break;
 		track.removeChild(last);
 	}
+}
+
+function mountCarousel({
+	scrollLeft = 0,
+	scrollWidth = TRACK_SCROLL_WIDTH_PX,
+	clientWidth = TRACK_CLIENT_WIDTH_PX
+}: { scrollLeft?: number; scrollWidth?: number; clientWidth?: number } = {}) {
+	const animation = stubAnimationFrames();
+	const testSubject = renderWithProviders(<LearnListPage />);
+	const track = requireTrack(testSubject.container);
+	const metrics = stubScrollMetrics(track, { scrollWidth, clientWidth, scrollLeft });
+	const scrollTo = stubScrollTo(track);
+	act(() => animation.flushNext());
+	return { animation, testSubject, track, metrics, scrollTo };
 }
 
 afterEach(() => {
@@ -325,33 +348,26 @@ describe("LearnListPage", () => {
 			expect(summary.className).toContain("hidden sm:block");
 		}
 
-		// THEN both arrows start disabled before any scroll is measured
-		const previous = testSubject.getByRole("button", { name: "Previous lessons" });
-		const next = testSubject.getByRole("button", { name: "Next lessons" });
-		expect(previous).toBeDisabled();
-		expect(next).toBeDisabled();
+		// THEN the carousel uses native scrolling without snap classes
+		expect(track.className).not.toContain("snap-x");
+		expect(track.className).not.toContain("snap-none");
+
+		// THEN both arrows start disabled before any measurable scroll range
+		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeDisabled();
+		expect(testSubject.getByRole("button", { name: "Next lessons" })).toBeDisabled();
 
 		// THEN the fallback Reveal wrapper is visible without IntersectionObserver
 		const reveal = testSubject.getByRole("heading", { level: 1 }).closest("[data-visible]");
 		expect(reveal).toHaveAttribute("data-visible", "true");
-
-		// WHEN scrollend fires while no programmatic scroll is active
-		act(() => {
-			track.dispatchEvent(new Event("scrollend"));
-		});
-
-		// THEN it is ignored
-		expect(emphasizedCardIndex(track)).toBe(0);
 	});
 
 	it("renders the empty state when no lessons are available", () => {
 		// GIVEN an empty lesson list
 		lessonsBox.current.splice(0, lessonsBox.current.length);
+		const animation = stubAnimationFrames();
 
 		// WHEN the page renders
-		const animation = stubAnimationFrames();
 		const testSubject = renderWithProviders(<LearnListPage />);
-		const requestsAfterMount = animation.request.mock.calls.length;
 		act(() => animation.flushNext());
 
 		// THEN the empty state is shown instead of the carousel
@@ -363,11 +379,10 @@ describe("LearnListPage", () => {
 		// WHEN the window resizes without a track
 		act(() => {
 			window.dispatchEvent(new Event("resize"));
-			animation.flushAll();
 		});
 
-		// THEN the resize schedules an update frame that exits cleanly
-		expect(animation.request.mock.calls.length).toBe(requestsAfterMount + 1);
+		// THEN the handler exits cleanly without scheduling work
+		expect(animation.request).toHaveBeenCalledTimes(1);
 	});
 
 	it("labels a single-step lesson in the singular", () => {
@@ -389,10 +404,7 @@ describe("LearnListPage", () => {
 
 	it("emphasizes hovered and focused cards while ignoring touch pointers", () => {
 		// GIVEN a rendered carousel
-		const animation = stubAnimationFrames();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		act(() => animation.flushNext());
-		const track = requireTrack(testSubject.container);
+		const { animation, testSubject, track } = mountCarousel();
 		const links = cardLinks(track);
 
 		// WHEN a mouse pointer enters the second card
@@ -439,7 +451,8 @@ describe("LearnListPage", () => {
 		// THEN the active card is emphasized again
 		expect(emphasizedCardIndex(track)).toBe(0);
 
-		// WHEN the second card is focused and a different card blurs
+		// WHEN a different card is focused and another blurs
+		fireEvent.focus(links[1]!);
 		fireEvent.focus(links[2]!);
 		fireEvent.blur(links[1]!);
 
@@ -451,177 +464,395 @@ describe("LearnListPage", () => {
 
 		// THEN emphasis returns to the active card
 		expect(emphasizedCardIndex(track)).toBe(0);
+		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeDisabled();
+		expect(animation.request).toHaveBeenCalled();
 	});
 
-	it("tracks the active card and arrow states from scroll geometry", () => {
-		// GIVEN a carousel with measurable card positions and a non-HTML child
+	it("resets the track to the first card on mount and enables next when scrollable", () => {
+		// GIVEN a track that starts scrolled away from the first card
 		const animation = stubAnimationFrames();
 		const testSubject = renderWithProviders(<LearnListPage />);
 		const track = requireTrack(testSubject.container);
 		const metrics = stubScrollMetrics(track, {
 			scrollWidth: TRACK_SCROLL_WIDTH_PX,
 			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 50
+			scrollLeft: TRACK_SCROLL_WIDTH_PX
 		});
-		stubRect(track, 0);
-		const cardLefts = [-400, -200, 10, 400, 700];
-		Array.from(track.children).forEach((card, index) => {
-			stubRect(card, cardLefts[index] ?? 0);
-		});
-		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-		stubRect(svg, 0);
-		track.appendChild(svg);
 
-		// WHEN the initial frame measures the scroll position
+		// WHEN the mount frame runs
 		act(() => animation.flushNext());
 
-		// THEN the closest card becomes active and both arrows are enabled
-		expect(emphasizedCardIndex(track)).toBe(2);
-		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeEnabled();
+		// THEN the track resets to zero and the first card is active
+		expect(metrics.scrollLeft).toBe(0);
+		expect(emphasizedCardIndex(track)).toBe(0);
+		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeDisabled();
 		expect(testSubject.getByRole("button", { name: "Next lessons" })).toBeEnabled();
-
-		// WHEN the track scrolls to its far edge
-		metrics.scrollLeft = TRACK_EDGE_SCROLL_PX;
-		const requestsBefore = animation.request.mock.calls.length;
-		fireEvent.scroll(track);
-		fireEvent.scroll(track);
-		expect(animation.request.mock.calls.length).toBe(requestsBefore + 1);
-		act(() => animation.flushNext());
-
-		// THEN the next arrow disables at the end while the previous stays enabled
-		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeEnabled();
-		expect(testSubject.getByRole("button", { name: "Next lessons" })).toBeDisabled();
-		expect(emphasizedCardIndex(track)).toBe(2);
-
-		// WHEN another scroll frame is pending and the page unmounts
-		fireEvent.scroll(track);
-		const pendingFrameId = animation.pendingIds()[0];
-		if (pendingFrameId === undefined) throw new Error("expected a pending scroll frame");
-		testSubject.unmount();
-
-		// THEN the frame is cancelled and a late callback exits without a track
-		expect(animation.cancel).toHaveBeenCalledWith(pendingFrameId);
-		const requestsAfterUnmount = animation.request.mock.calls.length;
-		act(() => animation.run(pendingFrameId));
-		window.dispatchEvent(new Event("resize"));
-		expect(animation.request.mock.calls.length).toBe(requestsAfterUnmount);
 	});
 
-	it("locks programmatic scrolling, scrolls to the next card and settles on the fallback timer", () => {
-		// GIVEN a carousel with a working next arrow
-		const animation = stubAnimationFrames();
+	it("debounces manual scrolls and moves the nearest card into alignment", () => {
+		// GIVEN a measurable carousel with fixed timers and clock
 		const timeouts = stubWindowTimeouts();
 		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		const metrics = stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
+		const previous = testSubject.getByRole("button", { name: "Previous lessons" });
+		const next = testSubject.getByRole("button", { name: "Next lessons" });
+
+		// WHEN a manual scroll lands near the third card
+		metrics.scrollLeft = BASE_TARGET_TWO_LEFT_PX - MANUAL_SCROLL_ALIGNED_PX;
+		fireEvent.scroll(track);
+
+		// THEN a debounce timer is scheduled without moving yet
+		expect(timeouts.entries).toHaveLength(1);
+		const firstManualTimer = timeouts.entries[0]!;
+		expect(firstManualTimer.delay).toBe(MANUAL_SETTLE_DEBOUNCE_MS);
+		expect(scrollTo).not.toHaveBeenCalled();
+
+		// WHEN another scroll fires before the debounce expires
+		fireEvent.scroll(track);
+
+		// THEN the first timer is cleared and a fresh one is scheduled
+		expect(firstManualTimer.cleared).toBe(true);
+		expect(timeouts.entries).toHaveLength(2);
+		const secondManualTimer = timeouts.entries[1]!;
+		expect(secondManualTimer.delay).toBe(MANUAL_SETTLE_DEBOUNCE_MS);
+
+		// WHEN the debounce timer fires
+		act(() => timeouts.run(secondManualTimer.id));
+
+		// THEN the nearest card becomes active and a programmatic move starts
+		expect(emphasizedCardIndex(track)).toBe(2);
+		expect(previous).toBeEnabled();
+		expect(next).toBeEnabled();
+		expect(timeouts.entries).toHaveLength(3);
+		const fallback = timeouts.entries[2]!;
+		expect(fallback.delay).toBe(PROGRAMMATIC_SETTLE_FALLBACK_MS);
+
+		// WHEN the programmatic frame runs
+		act(() => animation.flushAll());
+
+		// THEN the track scrolls smoothly to the aligned offset
+		expect(scrollTo).toHaveBeenCalledTimes(1);
+		expect(scrollTo).toHaveBeenCalledWith({
+			left: BASE_TARGET_TWO_LEFT_PX,
+			behavior: "smooth"
 		});
-		stubRect(track, 0);
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+
+		// WHEN scrollend fires at the target before the transition finishes
+		metrics.scrollLeft = BASE_TARGET_TWO_LEFT_PX;
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// THEN the fallback is replaced by a shortened settle timer
+		expect(fallback.cleared).toBe(true);
+		expect(timeouts.entries).toHaveLength(4);
+		const settleTimer = timeouts.entries[3]!;
+		expect(settleTimer.delay).toBe(WIDTH_TRANSITION_MS);
+
+		// WHEN the settle timer fires
+		act(() => timeouts.run(settleTimer.id));
+
+		// THEN the move completes and hover is accepted again
+		expect(emphasizedCardIndex(track)).toBe(2);
+		expect(previous).toBeEnabled();
+		expect(next).toBeEnabled();
+		pointerOver(cardLinks(track)[1]!, "mouse");
+		expect(emphasizedCardIndex(track)).toBe(1);
+	});
+
+	it("settles an aligned manual scroll from scrollend and clears its pending timer", () => {
+		// GIVEN an aligned carousel with a pending manual debounce timer
+		const timeouts = stubWindowTimeouts();
+		const { track, testSubject, scrollTo } = mountCarousel();
+		fireEvent.scroll(track);
+		const manualTimer = timeouts.entries[0]!;
+
+		// WHEN scrollend fires before the debounce timer
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// THEN the pending timer is cleared and no programmatic move starts
+		expect(manualTimer.cleared).toBe(true);
+		expect(timeouts.entries).toHaveLength(1);
+		expect(scrollTo).not.toHaveBeenCalled();
+		expect(emphasizedCardIndex(track)).toBe(0);
+		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeDisabled();
+		expect(testSubject.getByRole("button", { name: "Next lessons" })).toBeEnabled();
+	});
+
+	it("settles an aligned manual scroll from the debounce timer", () => {
+		// GIVEN an active card scrolled within the settle tolerance
+		const timeouts = stubWindowTimeouts();
+		const { track, scrollTo, metrics } = mountCarousel();
+		metrics.scrollLeft = MANUAL_SCROLL_ALIGNED_PX;
+		fireEvent.scroll(track);
+		const manualTimer = timeouts.entries[0]!;
+
+		// WHEN the debounce timer fires
+		act(() => timeouts.run(manualTimer.id));
+
+		// THEN the active card stays put without a programmatic move
+		expect(scrollTo).not.toHaveBeenCalled();
+		expect(timeouts.entries).toHaveLength(1);
+		expect(emphasizedCardIndex(track)).toBe(0);
+	});
+
+	it("re-aligns a misaligned active card and resolves equidistant ties to the lower card", () => {
+		// GIVEN the track sits halfway between the first and second card
+		const timeouts = stubWindowTimeouts();
+		stubPerformanceNow();
+		const { animation, track, metrics, scrollTo } = mountCarousel();
+		metrics.scrollLeft = TIE_SCROLL_PX;
+		fireEvent.scroll(track);
+		const manualTimer = timeouts.entries[0]!;
+
+		// WHEN the debounce timer fires
+		act(() => timeouts.run(manualTimer.id));
+
+		// THEN the lower card is chosen and a programmatic realignment starts
+		expect(timeouts.entries).toHaveLength(2);
+		expect(timeouts.entries[1]?.delay).toBe(PROGRAMMATIC_SETTLE_FALLBACK_MS);
+		act(() => animation.flushAll());
+		expect(scrollTo).toHaveBeenCalledTimes(1);
+		expect(scrollTo).toHaveBeenCalledWith({ left: 0, behavior: "smooth" });
+		expect(emphasizedCardIndex(track)).toBe(0);
+	});
+
+	it("clears a pending manual settle timer when an arrow starts a programmatic move", () => {
+		// GIVEN a pending manual debounce timer
+		const timeouts = stubWindowTimeouts();
+		stubPerformanceNow();
+		const { animation, testSubject, track, scrollTo } = mountCarousel();
+		fireEvent.scroll(track);
+		const manualTimer = timeouts.entries[0]!;
+
+		// WHEN the next arrow is clicked
+		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
+
+		// THEN the manual timer is cleared and the arrow move begins
+		expect(manualTimer.cleared).toBe(true);
+		expect(timeouts.entries).toHaveLength(2);
+		expect(timeouts.entries[1]?.delay).toBe(PROGRAMMATIC_SETTLE_FALLBACK_MS);
+		expect(emphasizedCardIndex(track)).toBe(1);
+		act(() => animation.flushAll());
+		expect(scrollTo).toHaveBeenCalledWith({
+			left: BASE_TARGET_ONE_LEFT_PX,
+			behavior: "smooth"
+		});
+	});
+
+	it("locks scrolling and hover until the programmatic move settles", () => {
+		// GIVEN a fixed clock and a rendered carousel
+		const timeouts = stubWindowTimeouts();
+		const clock = stubPerformanceNow();
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
 		const links = cardLinks(track);
 		const next = testSubject.getByRole("button", { name: "Next lessons" });
 
 		// WHEN the next arrow is clicked
 		fireEvent.click(next);
 
-		// THEN the carousel locks, snaps off and emphasizes the target card
-		expect(track.className).toContain("snap-none");
-		expect(track.className).not.toContain("snap-x");
+		// THEN the target card is emphasized and a fallback timer is scheduled
 		expect(emphasizedCardIndex(track)).toBe(1);
 		expect(timeouts.entries).toHaveLength(1);
 		const fallback = timeouts.entries[0]!;
+		expect(fallback.delay).toBe(PROGRAMMATIC_SETTLE_FALLBACK_MS);
 
-		// WHEN scroll, hover and focus events arrive while locked
-		const requestsWhileLocked = animation.request.mock.calls.length;
+		// WHEN scroll, hover, focus and touch-end events arrive while locked
 		fireEvent.scroll(track);
 		pointerOver(links[3]!, "mouse");
 		fireEvent.focus(links[2]!);
+		fireEvent.touchEnd(track);
 
-		// THEN they are ignored and no scroll frame is queued
-		expect(animation.request.mock.calls.length).toBe(requestsWhileLocked);
+		// THEN they are ignored and no manual timer is queued
+		expect(timeouts.entries).toHaveLength(1);
 		expect(emphasizedCardIndex(track)).toBe(1);
 
-		// WHEN scrollend fires before the programmatic target is known
+		// WHEN scrollend fires before the programmatic target offset is known
 		act(() => {
 			track.dispatchEvent(new Event("scrollend"));
 		});
 
-		// THEN it is ignored without clearing the fallback
+		// THEN the fallback stays pending
 		expect(fallback.cleared).toBe(false);
-		expect(track.className).toContain("snap-none");
+		expect(timeouts.entries).toHaveLength(1);
 
 		// WHEN the programmatic frame runs
 		act(() => animation.flushAll());
 
-		// THEN it scrolls smoothly to the computed offset
+		// THEN the track scrolls smoothly to the next card
 		expect(scrollTo).toHaveBeenCalledTimes(1);
 		expect(scrollTo).toHaveBeenCalledWith({
 			left: BASE_TARGET_ONE_LEFT_PX,
 			behavior: "smooth"
 		});
 
-		// WHEN scrollend fires while the track is not near the target
+		// WHEN scrollend fires while the track is still short of the target
+		metrics.scrollLeft = 0;
 		act(() => {
 			track.dispatchEvent(new Event("scrollend"));
 		});
 
-		// THEN the settlement is ignored
-		expect(timeouts.entries).toHaveLength(1);
+		// THEN settlement is ignored and the fallback is untouched
 		expect(fallback.cleared).toBe(false);
-		expect(track.className).toContain("snap-none");
+		expect(timeouts.entries).toHaveLength(1);
 
-		// WHEN the track reaches the target and scrollend fires
+		// WHEN the track reaches the target and scrollend fires partway through
+		clock.advance(100);
 		metrics.scrollLeft = BASE_TARGET_ONE_LEFT_PX;
 		act(() => {
 			track.dispatchEvent(new Event("scrollend"));
 		});
 
-		// THEN the fallback timer is replaced by a shortened settle timer
+		// THEN the fallback is replaced by a settle timer for the remaining time
 		expect(fallback.cleared).toBe(true);
-		expect(timeouts.clearTimeoutSpy).toHaveBeenCalledWith(fallback.id);
 		expect(timeouts.entries).toHaveLength(2);
-		const settle = timeouts.entries[1]!;
-		expect(track.className).toContain("snap-none");
+		const settleTimer = timeouts.entries[1]!;
+		expect(settleTimer.delay).toBe(WIDTH_TRANSITION_MS - 100);
 
 		// WHEN the settle timer fires
-		act(() => timeouts.run(settle.id));
+		act(() => timeouts.run(settleTimer.id));
 
-		// THEN the carousel unlocks, restores snap and keeps the target active
-		expect(track.className).toContain("snap-x");
-		expect(track.className).toContain("snap-mandatory");
+		// THEN the move completes and hover works again
 		expect(emphasizedCardIndex(track)).toBe(1);
-		expect(timeouts.clearTimeoutSpy).toHaveBeenCalledWith(settle.id);
-		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeEnabled();
-		expect(testSubject.getByRole("button", { name: "Next lessons" })).toBeEnabled();
-
-		// WHEN a pointer hovers after unlocking
 		pointerOver(links[2]!, "mouse");
-
-		// THEN hover is accepted again
 		expect(emphasizedCardIndex(track)).toBe(2);
+	});
+
+	it("advances two cards on a rapid double click and ignores stale frames and timers", () => {
+		// GIVEN a rendered carousel with a working next arrow
+		const timeouts = stubWindowTimeouts();
+		stubPerformanceNow();
+		const { animation, testSubject, track, scrollTo } = mountCarousel();
+		const next = testSubject.getByRole("button", { name: "Next lessons" });
+
+		// WHEN the next arrow is clicked twice before the first frame runs
+		fireEvent.click(next);
+		const firstFrameId = animation.pendingIds()[0];
+		if (firstFrameId === undefined) throw new Error("expected first programmatic frame");
+		const firstTimer = timeouts.entries[0]!;
+		fireEvent.click(next);
+
+		// THEN the first frame is cancelled and the first timer is cleared
+		expect(animation.cancel).toHaveBeenCalledWith(firstFrameId);
+		expect(firstTimer.cleared).toBe(true);
+		expect(timeouts.entries).toHaveLength(2);
+		const secondTimer = timeouts.entries[1]!;
+		expect(emphasizedCardIndex(track)).toBe(2);
+
+		// WHEN the stale frame and stale timer callbacks run anyway
+		act(() => {
+			animation.run(firstFrameId);
+			timeouts.run(firstTimer.id);
+		});
+
+		// THEN they do nothing and the carousel stays locked
+		expect(scrollTo).not.toHaveBeenCalled();
+		expect(secondTimer.cleared).toBe(false);
+		pointerOver(cardLinks(track)[3]!, "mouse");
+		expect(emphasizedCardIndex(track)).toBe(2);
+
+		// WHEN the second frame runs
+		act(() => animation.flushAll());
+
+		// THEN it scrolls to the second target
+		expect(scrollTo).toHaveBeenCalledTimes(1);
+		expect(scrollTo).toHaveBeenCalledWith({
+			left: BASE_TARGET_TWO_LEFT_PX,
+			behavior: "smooth"
+		});
+
+		// WHEN the second fallback timer fires
+		act(() => timeouts.run(secondTimer.id));
+
+		// THEN the second card remains active and hover works again
+		expect(emphasizedCardIndex(track)).toBe(2);
+		pointerOver(cardLinks(track)[1]!, "mouse");
+		expect(emphasizedCardIndex(track)).toBe(1);
+	});
+
+	it("navigates back with the previous arrow and realigns the active card on resize", () => {
+		// GIVEN a fixed clock and a rendered carousel
+		const timeouts = stubWindowTimeouts();
+		const clock = stubPerformanceNow();
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
+		const previous = testSubject.getByRole("button", { name: "Previous lessons" });
+		const next = testSubject.getByRole("button", { name: "Next lessons" });
+
+		// WHEN the next arrow moves to the second card and settles
+		fireEvent.click(next);
+		act(() => animation.flushAll());
+		metrics.scrollLeft = BASE_TARGET_ONE_LEFT_PX;
+		clock.advance(WIDTH_TRANSITION_MS);
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+		expect(emphasizedCardIndex(track)).toBe(1);
+		expect(previous).toBeEnabled();
+
+		// WHEN the next arrow moves again to the third card and settles
+		fireEvent.click(next);
+		act(() => animation.flushAll());
+		metrics.scrollLeft = BASE_TARGET_TWO_LEFT_PX;
+		clock.advance(WIDTH_TRANSITION_MS);
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+		expect(emphasizedCardIndex(track)).toBe(2);
+		expect(scrollTo).toHaveBeenLastCalledWith({
+			left: BASE_TARGET_TWO_LEFT_PX,
+			behavior: "smooth"
+		});
+
+		// WHEN the window resizes after the track drifted away
+		metrics.scrollLeft = MANUAL_SCROLL_MISALIGNED_PX;
+		act(() => {
+			window.dispatchEvent(new Event("resize"));
+		});
+
+		// THEN the active card is realigned and the arrow states refresh
+		expect(metrics.scrollLeft).toBe(BASE_TARGET_TWO_LEFT_PX);
+		expect(emphasizedCardIndex(track)).toBe(2);
+		expect(previous).toBeEnabled();
+		expect(next).toBeEnabled();
+
+		// WHEN the previous arrow moves back to the second card and settles
+		fireEvent.click(previous);
+		act(() => animation.flushAll());
+		expect(scrollTo).toHaveBeenLastCalledWith({
+			left: BASE_TARGET_ONE_LEFT_PX,
+			behavior: "smooth"
+		});
+		metrics.scrollLeft = BASE_TARGET_ONE_LEFT_PX;
+		clock.advance(WIDTH_TRANSITION_MS);
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// WHEN the previous arrow moves back to the first card and settles
+		fireEvent.click(previous);
+		act(() => animation.flushAll());
+		expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: "smooth" });
+		metrics.scrollLeft = 0;
+		clock.advance(WIDTH_TRANSITION_MS);
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// THEN the first card is active and previous is disabled
+		expect(emphasizedCardIndex(track)).toBe(0);
+		expect(previous).toBeDisabled();
+		expect(next).toBeEnabled();
+		expect(timeouts.entries.length).toBeGreaterThan(0);
 	});
 
 	it("settles immediately on scrollend when reduced motion is preferred", () => {
 		// GIVEN reduced motion and a fixed clock
 		stubMatchMedia({ reducedMotion: true });
-		stubPerformanceNow();
-		const animation = stubAnimationFrames();
 		const timeouts = stubWindowTimeouts();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		const metrics = stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+		stubPerformanceNow();
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
 
 		// WHEN the next arrow is clicked and its frame runs
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
@@ -642,53 +873,55 @@ describe("LearnListPage", () => {
 		// THEN the fallback timer is cleared and the carousel settles immediately
 		expect(timeouts.entries).toHaveLength(1);
 		expect(timeouts.entries[0]?.cleared).toBe(true);
-		expect(track.className).toContain("snap-x");
 		expect(emphasizedCardIndex(track)).toBe(1);
+		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeEnabled();
 	});
 
-	it("falls back to small-screen and smooth-scroll behavior without matchMedia", () => {
+	it("falls back to small-screen widths and smooth scroll without matchMedia on a wide viewport", () => {
 		// GIVEN matchMedia is unavailable and the window is wide
 		vi.stubGlobal("matchMedia", undefined);
-		vi.spyOn(window, "innerWidth", "get").mockReturnValue(740);
-		const animation = stubAnimationFrames();
+		vi.spyOn(window, "innerWidth", "get").mockReturnValue(WIDE_FALLBACK_VIEWPORT_PX);
 		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: SM_TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
+		const { animation, testSubject, scrollTo } = mountCarousel({
+			scrollWidth: SM_TRACK_SCROLL_WIDTH_PX
 		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
 
-		// WHEN the next arrow is clicked on a wide viewport
+		// WHEN the next arrow is clicked
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
 		act(() => animation.flushAll());
 
-		// THEN the small-screen card widths and smooth scroll are used
+		// THEN the small-screen widths and smooth scroll are used
 		expect(scrollTo).toHaveBeenCalledWith({
 			left: SM_TARGET_ONE_LEFT_PX,
 			behavior: "smooth"
 		});
 	});
 
-	it("uses small-screen widths when matchMedia reports a wide viewport", () => {
-		// GIVEN the small-screen breakpoint matches
-		stubMatchMedia({ minWidthMatches: true });
-		const animation = stubAnimationFrames();
+	it("falls back to base widths without matchMedia on a narrow viewport", () => {
+		// GIVEN matchMedia is unavailable and the window is narrow
+		vi.stubGlobal("matchMedia", undefined);
+		vi.spyOn(window, "innerWidth", "get").mockReturnValue(NARROW_FALLBACK_VIEWPORT_PX);
 		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: SM_TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
+		const { animation, testSubject, scrollTo } = mountCarousel();
+
+		// WHEN the next arrow is clicked
+		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
+		act(() => animation.flushAll());
+
+		// THEN the base widths and smooth scroll are used
+		expect(scrollTo).toHaveBeenCalledWith({
+			left: BASE_TARGET_ONE_LEFT_PX,
+			behavior: "smooth"
 		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+	});
+
+	it("uses small-screen widths when matchMedia reports a wide viewport", () => {
+		// GIVEN the small-screen breakpoint matches and smooth scrolling is default
+		stubMatchMedia({ minWidthMatches: true });
+		stubPerformanceNow();
+		const { animation, testSubject, scrollTo } = mountCarousel({
+			scrollWidth: SM_TRACK_SCROLL_WIDTH_PX
+		});
 
 		// WHEN the next arrow is clicked
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
@@ -703,8 +936,8 @@ describe("LearnListPage", () => {
 
 	it("measures the first card height as the emphasized width and clamps the scroll", () => {
 		// GIVEN two remaining cards and a measured first card height
-		const animation = stubAnimationFrames();
 		stubPerformanceNow();
+		const animation = stubAnimationFrames();
 		const testSubject = renderWithProviders(<LearnListPage />);
 		const track = requireTrack(testSubject.container);
 		stubScrollMetrics(track, {
@@ -712,11 +945,8 @@ describe("LearnListPage", () => {
 			clientWidth: TRACK_CLIENT_WIDTH_PX,
 			scrollLeft: 0
 		});
-		stubRect(track, 0);
 		const cards = Array.from(track.children);
-		cards.forEach((card) => stubRect(card, 0, 0));
 		stubRect(cards[0]!, 0, MEASURED_CARD_HEIGHT_PX);
-		stubRect(cards[1]!, 0, 0);
 		const scrollTo = stubScrollTo(track);
 		act(() => animation.flushNext());
 		trimChildrenTo(track, 2);
@@ -734,8 +964,8 @@ describe("LearnListPage", () => {
 
 	it("falls back to constant widths when the first child is not an HTML element", () => {
 		// GIVEN the track reports no element first child
-		const animation = stubAnimationFrames();
 		stubPerformanceNow();
+		const animation = stubAnimationFrames();
 		const testSubject = renderWithProviders(<LearnListPage />);
 		const track = requireTrack(testSubject.container);
 		stubScrollMetrics(track, {
@@ -743,7 +973,6 @@ describe("LearnListPage", () => {
 			clientWidth: TRACK_CLIENT_WIDTH_PX,
 			scrollLeft: 0
 		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
 		Object.defineProperty(track, "firstElementChild", {
 			configurable: true,
 			value: null
@@ -764,19 +993,9 @@ describe("LearnListPage", () => {
 
 	it("scrolls to zero when the track loses its cards before the frame", () => {
 		// GIVEN a carousel whose cards disappear after the click
-		const animation = stubAnimationFrames();
-		stubPerformanceNow();
 		const timeouts = stubWindowTimeouts();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+		stubPerformanceNow();
+		const { animation, testSubject, track, scrollTo } = mountCarousel();
 
 		// WHEN the next arrow is clicked and the cards are removed before the frame
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
@@ -791,226 +1010,136 @@ describe("LearnListPage", () => {
 		expect(timeouts.entries[0]?.cleared).toBe(true);
 	});
 
-	it("ignores arrow clicks when the target would not change", () => {
+	it("ignores arrow clicks when the target would not change or the track has no cards", () => {
 		// GIVEN a carousel where only one card remains
-		const animation = stubAnimationFrames();
 		const timeouts = stubWindowTimeouts();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 50
-		});
-		stubRect(track, 0);
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+		const { testSubject, track, scrollTo } = mountCarousel();
 		trimChildrenTo(track, 1);
 
 		// WHEN the next arrow is clicked
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
 
-		// THEN nothing scrolls or locks
+		// THEN nothing scrolls or schedules a fallback
 		expect(scrollTo).not.toHaveBeenCalled();
 		expect(timeouts.entries).toHaveLength(0);
-		expect(track.className).toContain("snap-x");
-	});
 
-	it("ignores arrow clicks when the track has no cards", () => {
-		// GIVEN a track whose cards were removed from the DOM
-		const animation = stubAnimationFrames();
-		const timeouts = stubWindowTimeouts();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+		// WHEN every card is removed and the next arrow is clicked
 		track.replaceChildren();
-
-		// WHEN the next arrow is clicked
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
 
-		// THEN nothing scrolls or locks
+		// THEN the click still exits cleanly
 		expect(scrollTo).not.toHaveBeenCalled();
 		expect(timeouts.entries).toHaveLength(0);
-		expect(track.className).toContain("snap-x");
 	});
 
-	it("advances two cards on a rapid double click and ignores stale frames and timers", () => {
-		// GIVEN a carousel ready to scroll
-		const animation = stubAnimationFrames();
+	it("cancels pending manual work on unmount and ignores late timers", () => {
+		// GIVEN a pending manual debounce timer
 		const timeouts = stubWindowTimeouts();
-		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
-		const next = testSubject.getByRole("button", { name: "Next lessons" });
+		const { testSubject, track, scrollTo } = mountCarousel();
+		fireEvent.scroll(track);
+		const manualTimer = timeouts.entries[0]!;
 
-		// WHEN the next arrow is clicked twice before the first frame runs
-		fireEvent.click(next);
-		const firstFrameId = animation.pendingIds()[0];
-		if (firstFrameId === undefined) throw new Error("expected first programmatic frame");
-		const firstTimer = timeouts.entries[0]!;
-		fireEvent.click(next);
+		// WHEN the page unmounts before the timer fires
+		testSubject.unmount();
 
-		// THEN the first frame was cancelled and the first timer was cleared
-		expect(animation.cancel).toHaveBeenCalledWith(firstFrameId);
-		expect(firstTimer.cleared).toBe(true);
-		expect(timeouts.entries).toHaveLength(2);
-		const secondTimer = timeouts.entries[1]!;
+		// THEN the timer is cleared
+		expect(manualTimer.cleared).toBe(true);
 
-		// WHEN the stale frame and stale timer callback run anyway
-		act(() => {
-			animation.run(firstFrameId);
-			timeouts.run(firstTimer.id);
-		});
+		// WHEN the stale timer callback runs anyway
+		act(() => timeouts.run(manualTimer.id));
 
-		// THEN they do nothing and the carousel stays locked
+		// THEN it finds no track and performs no scroll
 		expect(scrollTo).not.toHaveBeenCalled();
-		expect(track.className).toContain("snap-none");
-		expect(secondTimer.cleared).toBe(false);
-
-		// WHEN the second frame runs
-		act(() => animation.flushAll());
-
-		// THEN it scrolls to the second target
-		expect(scrollTo).toHaveBeenCalledTimes(1);
-		expect(scrollTo).toHaveBeenCalledWith({
-			left: BASE_TARGET_TWO_LEFT_PX,
-			behavior: "smooth"
-		});
-
-		// WHEN the second fallback timer fires
-		act(() => timeouts.run(secondTimer.id));
-
-		// THEN the second card is active and the carousel unlocks
-		expect(emphasizedCardIndex(track)).toBe(2);
-		expect(track.className).toContain("snap-x");
 	});
 
-	it("cancels pending programmatic work on unmount", () => {
-		// GIVEN a carousel with a pending programmatic frame and fallback timer
-		const animation = stubAnimationFrames();
+	it("cancels a pending programmatic frame, fallback and resize listener on unmount", () => {
+		// GIVEN a pending programmatic frame and fallback timer
 		const timeouts = stubWindowTimeouts();
 		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		act(() => animation.flushNext());
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
 		const frameId = animation.pendingIds()[0];
 		if (frameId === undefined) throw new Error("expected programmatic frame");
-		const timer = timeouts.entries[0]!;
-		const requestsBeforeUnmount = animation.request.mock.calls.length;
+		const fallback = timeouts.entries[0]!;
 
 		// WHEN the page unmounts before the frame and timer fire
 		testSubject.unmount();
 
-		// THEN the frame and timer are cancelled and no resize frame is queued
+		// THEN the frame is cancelled and the fallback cleared
 		expect(animation.cancel).toHaveBeenCalledWith(frameId);
-		expect(timer.cleared).toBe(true);
-		window.dispatchEvent(new Event("resize"));
-		expect(animation.request.mock.calls.length).toBe(requestsBeforeUnmount);
+		expect(fallback.cleared).toBe(true);
+
+		// WHEN the stale frame, stale timer and resize events fire after unmount
+		act(() => {
+			animation.run(frameId);
+			timeouts.run(fallback.id);
+		});
+		metrics.scrollLeft = MANUAL_SCROLL_MISALIGNED_PX;
+		act(() => {
+			window.dispatchEvent(new Event("resize"));
+		});
+
+		// THEN nothing scrolls and the resize listener is gone
+		expect(scrollTo).not.toHaveBeenCalled();
+		expect(metrics.scrollLeft).toBe(MANUAL_SCROLL_MISALIGNED_PX);
+		expect(track.isConnected).toBe(false);
 	});
 
-	it("scrolls back with the previous arrow", () => {
-		// GIVEN the second card is active and measurable
-		const animation = stubAnimationFrames();
+	it("removes a settled manual scroll timer when the cards disappear first", () => {
+		// GIVEN a pending manual debounce timer
 		const timeouts = stubWindowTimeouts();
-		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		const metrics = stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 100
-		});
-		stubRect(track, 0);
-		const cardLefts = [-300, 10, 300, 600, 900];
-		Array.from(track.children).forEach((card, index) => {
-			stubRect(card, cardLefts[index] ?? 0);
-		});
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
-		expect(emphasizedCardIndex(track)).toBe(1);
-		const previous = testSubject.getByRole("button", { name: "Previous lessons" });
-		expect(previous).toBeEnabled();
+		const { track, scrollTo } = mountCarousel();
+		fireEvent.scroll(track);
+		const manualTimer = timeouts.entries[0]!;
 
-		// WHEN the previous arrow is clicked
-		fireEvent.click(previous);
+		// WHEN every card is removed before the debounce fires
+		track.replaceChildren();
+		act(() => timeouts.run(manualTimer.id));
 
-		// THEN the carousel locks and scrolls to the first card
-		expect(track.className).toContain("snap-none");
-		expect(emphasizedCardIndex(track)).toBe(0);
-		act(() => animation.flushAll());
-		expect(scrollTo).toHaveBeenCalledWith({ left: 0, behavior: "smooth" });
-
-		// WHEN the fallback timer fires after the track reached the first card
-		metrics.scrollLeft = 0;
-		act(() => timeouts.run(timeouts.entries[0]!.id));
-
-		// THEN the first card stays active and snap is restored
-		expect(emphasizedCardIndex(track)).toBe(0);
-		expect(track.className).toContain("snap-x");
-		expect(previous).toBeDisabled();
+		// THEN the settle exits without scheduling a move
+		expect(scrollTo).not.toHaveBeenCalled();
+		expect(timeouts.entries).toHaveLength(1);
 	});
 
-	it("settles cleanly when the timer handle is unavailable", () => {
-		// GIVEN timers return no handle and the clock is fixed
-		const animation = stubAnimationFrames();
-		const timeouts = stubWindowTimeouts({ returnNull: true });
-		const clock = stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		const metrics = stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+	it("tracks touch state, cancels pending debounce and ignores touch scrolls", () => {
+		// GIVEN a rendered carousel
+		const timeouts = stubWindowTimeouts();
+		const { track } = mountCarousel();
 
-		// WHEN the next arrow is clicked and its frame runs
-		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
-		act(() => animation.flushAll());
-		expect(scrollTo).toHaveBeenCalledTimes(1);
+		// WHEN a touch starts with no pending timer
+		fireEvent.touchStart(track);
 
-		// WHEN scrollend reaches the target while the clock has not elapsed
-		metrics.scrollLeft = BASE_TARGET_ONE_LEFT_PX;
+		// THEN scroll and scrollend during touch are ignored
+		fireEvent.scroll(track);
 		act(() => {
 			track.dispatchEvent(new Event("scrollend"));
 		});
+		expect(timeouts.entries).toHaveLength(0);
 
-		// THEN a settle timeout without a stored handle is attempted
+		// WHEN the touch ends
+		fireEvent.touchEnd(track);
+
+		// THEN a manual settle timer is scheduled
+		expect(timeouts.entries).toHaveLength(1);
+		const firstTimer = timeouts.entries[0]!;
+		expect(firstTimer.delay).toBe(MANUAL_SETTLE_DEBOUNCE_MS);
+
+		// WHEN a scroll event fires before that timer
+		fireEvent.scroll(track);
+
+		// THEN the first timer is replaced by a fresh one
+		expect(firstTimer.cleared).toBe(true);
 		expect(timeouts.entries).toHaveLength(2);
+		const secondTimer = timeouts.entries[1]!;
 
-		// WHEN time has passed and scrollend fires again
-		clock.advance(WIDTH_TRANSITION_MS + 100);
-		act(() => {
-			track.dispatchEvent(new Event("scrollend"));
-		});
+		// WHEN a new touch starts and is cancelled
+		fireEvent.touchStart(track);
+		expect(secondTimer.cleared).toBe(true);
+		fireEvent.touchCancel(track);
 
-		// THEN the carousel finalizes and unlocks
-		expect(track.className).toContain("snap-x");
-		expect(emphasizedCardIndex(track)).toBe(1);
+		// THEN a fresh debounce timer is scheduled again
+		expect(timeouts.entries).toHaveLength(3);
+		expect(timeouts.entries[2]?.delay).toBe(MANUAL_SETTLE_DEBOUNCE_MS);
 	});
 
 	it("handles a programmatic request after the track disappears", () => {
@@ -1037,20 +1166,41 @@ describe("LearnListPage", () => {
 		testSubject.unmount();
 	});
 
+	it("settles cleanly when timer handles are unavailable", () => {
+		// GIVEN timers return no handle and the clock is fixed
+		const timeouts = stubWindowTimeouts({ returnNull: true });
+		const clock = stubPerformanceNow();
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
+
+		// WHEN the next arrow is clicked and its frame runs
+		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
+		act(() => animation.flushAll());
+		expect(scrollTo).toHaveBeenCalledTimes(1);
+
+		// WHEN scrollend reaches the target while the clock has not elapsed
+		metrics.scrollLeft = BASE_TARGET_ONE_LEFT_PX;
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// THEN a settle timeout without a stored handle is attempted
+		expect(timeouts.entries).toHaveLength(2);
+
+		// WHEN time has passed and scrollend fires again
+		clock.advance(WIDTH_TRANSITION_MS + 100);
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// THEN the move finalizes and the target card is active
+		expect(emphasizedCardIndex(track)).toBe(1);
+		expect(testSubject.getByRole("button", { name: "Previous lessons" })).toBeEnabled();
+	});
+
 	it("uses base widths and smooth scroll when window is unavailable in the frame", () => {
 		// GIVEN a pending programmatic frame
-		const animation = stubAnimationFrames();
 		stubPerformanceNow();
-		const testSubject = renderWithProviders(<LearnListPage />);
-		const track = requireTrack(testSubject.container);
-		stubScrollMetrics(track, {
-			scrollWidth: TRACK_SCROLL_WIDTH_PX,
-			clientWidth: TRACK_CLIENT_WIDTH_PX,
-			scrollLeft: 0
-		});
-		Array.from(track.children).forEach((card) => stubRect(card, 0));
-		const scrollTo = stubScrollTo(track);
-		act(() => animation.flushNext());
+		const { animation, testSubject, scrollTo } = mountCarousel();
 		fireEvent.click(testSubject.getByRole("button", { name: "Next lessons" }));
 		const frameId = animation.pendingIds()[0];
 		if (frameId === undefined) throw new Error("expected programmatic frame");
@@ -1065,5 +1215,64 @@ describe("LearnListPage", () => {
 			left: BASE_TARGET_ONE_LEFT_PX,
 			behavior: "smooth"
 		});
+	});
+
+	it("ignores a resize completion when the page unmounts during realignment", () => {
+		// GIVEN a resize handler whose track scroll assignment unmounts the page
+		const animation = stubAnimationFrames();
+		const testSubject = renderWithProviders(<LearnListPage />);
+		const track = requireTrack(testSubject.container);
+		act(() => animation.flushNext());
+		Object.defineProperty(track, "scrollLeft", {
+			configurable: true,
+			get: () => 0,
+			set: () => {
+				testSubject.unmount();
+			}
+		});
+
+		// WHEN the window resizes
+		act(() => {
+			window.dispatchEvent(new Event("resize"));
+		});
+
+		// THEN the update exits cleanly without touching the detached track
+		expect(track.isConnected).toBe(false);
+	});
+
+	it("aligns the last card and disables next at the end", () => {
+		// GIVEN a fixed clock and a carousel scrolled to the far edge
+		const timeouts = stubWindowTimeouts();
+		const clock = stubPerformanceNow();
+		const { animation, testSubject, track, metrics, scrollTo } = mountCarousel();
+		const previous = testSubject.getByRole("button", { name: "Previous lessons" });
+		const next = testSubject.getByRole("button", { name: "Next lessons" });
+		metrics.scrollLeft = TRACK_EDGE_SCROLL_PX;
+
+		// WHEN the debounce settles at the last card
+		fireEvent.scroll(track);
+		act(() => timeouts.run(timeouts.entries[0]!.id));
+
+		// THEN the last card becomes active and the next arrow disables
+		expect(emphasizedCardIndex(track)).toBe(4);
+		expect(previous).toBeEnabled();
+		expect(next).toBeDisabled();
+		act(() => animation.flushAll());
+		expect(scrollTo).toHaveBeenCalledWith({
+			left: TRACK_EDGE_SCROLL_PX,
+			behavior: "smooth"
+		});
+
+		// WHEN scrollend reaches the last card and the move finalizes
+		metrics.scrollLeft = TRACK_EDGE_SCROLL_PX;
+		clock.advance(WIDTH_TRANSITION_MS);
+		act(() => {
+			track.dispatchEvent(new Event("scrollend"));
+		});
+
+		// THEN the arrow states stay at the edge
+		expect(emphasizedCardIndex(track)).toBe(4);
+		expect(previous).toBeEnabled();
+		expect(next).toBeDisabled();
 	});
 });
