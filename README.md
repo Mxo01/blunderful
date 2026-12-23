@@ -114,6 +114,11 @@ holding a piece of the side to move with at least one arrow. `arrowsFromPosition
 (`src/lib/learn/arrows.ts`) turns a square into arrows, skipping castling moves and flagging
 captures; the player draws quiet arrows blue, captures red and the hint arrow green. Completed
 lessons persist in `localStorage` under `blunderful:v1:learn` (`src/lib/learn/progress.ts`).
+Pieces move by drag and drop or by click/tap: clicking a movable piece selects it and marks its
+legal destinations Lichess-style (dots on empty squares, rings around capturable pieces, the
+selected square highlighted), and clicking a marked destination plays the move through the same
+validation, feedback, sound and auto-reply path. Clicking the same piece or a non-legal square
+deselects and Escape clears the selection; both mouse and touch work.
 
 `/learn` shows the lessons in a snap carousel whose hovered, focused or active card widens, each
 card previewing the first step on a non-interactive board. `/learn/pieces` is a mobile-first,

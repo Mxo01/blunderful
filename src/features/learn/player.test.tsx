@@ -1,6 +1,7 @@
 import { act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Arrow, PieceDropHandlerArgs } from "react-chessboard";
+import type { CSSProperties } from "react";
+import type { Arrow, PieceDropHandlerArgs, SquareHandlerArgs } from "react-chessboard";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -34,10 +35,23 @@ const AFTER_KB8_FEN = "1k6/8/8/8/8/8/8/7K w - - 1 2";
 const AFTER_KH2_FEN = "1k6/8/8/8/8/8/7K/8 b - - 2 2";
 const CHECK_FEN = "k3r3/8/8/8/8/8/8/4KB2 w - - 0 1";
 const ARROW_FEN = "7k/8/8/2n5/3K4/8/8/8 w - - 0 1";
+const CASTLING_FEN = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+const AFTER_CASTLE_FEN = "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1";
+const CAPTURE_PROMOTION_FEN = "3r3k/4P3/8/8/8/8/8/7K w - - 0 1";
 
 const QUIET_ARROW_COLOR = "#3b82f6";
 const CAPTURE_ARROW_COLOR = "#ef4444";
 const HINT_ARROW_COLOR = "#22c55e";
+const MOVE_MARKER_COLOR = "rgba(0, 0, 0, 0.3)";
+const SELECTED_SQUARE_STYLE: CSSProperties = {
+	backgroundColor: "var(--board-highlight)"
+};
+const MOVE_DESTINATION_STYLE: CSSProperties = {
+	backgroundImage: `radial-gradient(circle, ${MOVE_MARKER_COLOR} 0%, ${MOVE_MARKER_COLOR} 22%, transparent 23%)`
+};
+const CAPTURE_DESTINATION_STYLE: CSSProperties = {
+	backgroundImage: `radial-gradient(circle, transparent 0%, transparent 68%, ${MOVE_MARKER_COLOR} 69%, ${MOVE_MARKER_COLOR} 80%, transparent 81%)`
+};
 
 const FIXTURE_LESSON_ID = "fixture-lesson";
 const FIXTURE_TITLE = "Fixture title";
@@ -67,9 +81,13 @@ const KING_PIECE: PieceKind = "king";
 const BLACK_PIECE_LESSON_ID = "black-side-fixture";
 const INVALID_PIECE = "dragon" as PieceKind;
 const WHITE_PAWN_TYPE = "wP";
+const WHITE_ROOK_TYPE = "wR";
 const BLACK_PAWN_TYPE = "bP";
 const WHITE_KING_TYPE = "wK";
 const BLACK_KING_TYPE = "bK";
+const ESCAPE_KEY = "Escape";
+const ENTER_KEY = "Enter";
+const KEYDOWN_EVENT = "keydown";
 
 const PIECE_NAV_LABEL = "Pieces";
 const MEET_PIECES_LABEL = "Meet the pieces";
@@ -87,6 +105,8 @@ interface BoardProbeOptions {
 	arrows: Arrow[];
 	canDragPiece: (args: { piece: { pieceType: string } }) => boolean;
 	onPieceDrop: (args: PieceDropHandlerArgs) => boolean;
+	onSquareClick: (args: SquareHandlerArgs) => void;
+	squareStyles: Record<string, CSSProperties>;
 }
 
 interface BoardProbeState {
@@ -196,6 +216,15 @@ function playDrop(
 		});
 	});
 	return result;
+}
+
+function playClick(square: string, pieceType: string | null = null) {
+	act(() => {
+		boardOptions().onSquareClick({
+			piece: pieceType === null ? null : { pieceType },
+			square
+		});
+	});
 }
 
 function renderPlayer(lesson: Lesson) {
@@ -1192,6 +1221,323 @@ describe("LessonPlayer board and moves", () => {
 		expect(markLessonCompleted).not.toHaveBeenCalled();
 		expect(testSubject.queryByRole("button", { name: FINISH_LESSON_LABEL })).toBeNull();
 		testSubject.unmount();
+	});
+});
+
+describe("LessonPlayer click to move", () => {
+	it("selects own pieces, marks destinations and switches or clears the selection", () => {
+		// GIVEN a white-to-move step
+		renderPlayer(makeLesson());
+
+		// THEN nothing is marked before a piece is selected
+		expect(boardOptions().squareStyles).toEqual({});
+
+		// WHEN the learner clicks the e2 pawn
+		playClick("e2", WHITE_PAWN_TYPE);
+
+		// THEN the square and its quiet destinations are styled
+		expect(boardOptions().squareStyles).toEqual({
+			e2: SELECTED_SQUARE_STYLE,
+			e3: MOVE_DESTINATION_STYLE,
+			e4: MOVE_DESTINATION_STYLE
+		});
+
+		// WHEN the learner clicks a blocked own piece
+		playClick("a1", WHITE_ROOK_TYPE);
+
+		// THEN only the selected square is styled, with no destinations
+		expect(boardOptions().squareStyles).toEqual({ a1: SELECTED_SQUARE_STYLE });
+
+		// WHEN the learner clicks another own piece
+		playClick("a2", WHITE_PAWN_TYPE);
+
+		// THEN the selection switches to that piece
+		expect(boardOptions().squareStyles).toEqual({
+			a2: SELECTED_SQUARE_STYLE,
+			a3: MOVE_DESTINATION_STYLE,
+			a4: MOVE_DESTINATION_STYLE
+		});
+
+		// WHEN the learner clicks the selected piece again
+		playClick("a2", WHITE_PAWN_TYPE);
+
+		// THEN the selection clears
+		expect(boardOptions().squareStyles).toEqual({});
+
+		// WHEN the learner selects a piece and clicks an empty non-destination square
+		playClick("e2", WHITE_PAWN_TYPE);
+		playClick("d4");
+
+		// THEN the selection clears
+		expect(boardOptions().squareStyles).toEqual({});
+
+		// WHEN the learner selects a piece and clicks an opponent piece
+		playClick("e2", WHITE_PAWN_TYPE);
+		playClick("e7", BLACK_PAWN_TYPE);
+
+		// THEN the selection clears
+		expect(boardOptions().squareStyles).toEqual({});
+
+		// WHEN the learner clicks an empty square with nothing selected
+		playClick("e4");
+
+		// THEN nothing is selected and no move is attempted
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(boardOptions().position).toBe(START_FEN);
+		expect(playMoveSound).not.toHaveBeenCalled();
+	});
+
+	it("plays the move by clicking the selected piece and then a legal destination", async () => {
+		// GIVEN a step with a hint
+		const user = userEvent.setup();
+		const lesson = makeLesson({ steps: [makeStep({ hints: [HINT_ONE], success: "Moved." })] });
+		const testSubject = renderPlayer(lesson);
+		await user.click(testSubject.getByRole("button", { name: SHOW_HINT_LABEL }));
+		expect(boardOptions().arrows).toContainEqual({
+			startSquare: "e2",
+			endSquare: "e4",
+			color: HINT_ARROW_COLOR
+		});
+
+		// WHEN the learner clicks the pawn and then its destination
+		playClick("e2", WHITE_PAWN_TYPE);
+		playClick("e4");
+
+		// THEN the move plays, the hint arrow clears and the step solves
+		expect(playMoveSound).toHaveBeenCalledWith(SOUND_MOVE);
+		expect(boardOptions().position).toBe(AFTER_E4_FEN);
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(boardOptions().arrows).toEqual([]);
+		expect(testSubject.getByText("Moved.")).toBeInTheDocument();
+		expect(markLessonCompleted).toHaveBeenCalledWith(lesson.id);
+	});
+
+	it("captures by clicking a capture destination and styles the quiet and capture markers", () => {
+		// GIVEN a capture step
+		const lesson = makeLesson({
+			steps: [makeStep({ fen: CAPTURE_FEN, line: ["exd5"], success: "Captured." })]
+		});
+		const testSubject = renderPlayer(lesson);
+
+		// WHEN the learner selects the pawn
+		playClick("e4", WHITE_PAWN_TYPE);
+
+		// THEN the quiet destination gets a dot and the capture destination a ring
+		expect(boardOptions().squareStyles).toEqual({
+			e4: SELECTED_SQUARE_STYLE,
+			e5: MOVE_DESTINATION_STYLE,
+			d5: CAPTURE_DESTINATION_STYLE
+		});
+
+		// WHEN the learner clicks the occupied capture destination
+		playClick("d5", BLACK_PAWN_TYPE);
+
+		// THEN the capture plays, markers clear and the step solves
+		expect(playMoveSound).toHaveBeenCalledWith(SOUND_CAPTURE);
+		expect(boardOptions().position).toBe(AFTER_EXD5_FEN);
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(testSubject.getByText("Captured.")).toBeInTheDocument();
+	});
+
+	it("deduplicates promotion destinations and keeps their capture flag", () => {
+		// GIVEN a pawn that can promote quietly or by capturing
+		const lesson = makeLesson({
+			steps: [makeStep({ fen: CAPTURE_PROMOTION_FEN, line: ["e8=Q+"] })]
+		});
+		renderPlayer(lesson);
+
+		// WHEN the learner selects the pawn
+		playClick("e7", WHITE_PAWN_TYPE);
+
+		// THEN each promotion target appears once with its own marker style
+		expect(boardOptions().squareStyles).toEqual({
+			e7: SELECTED_SQUARE_STYLE,
+			e8: MOVE_DESTINATION_STYLE,
+			d8: CAPTURE_DESTINATION_STYLE
+		});
+	});
+
+	it("marks castling destinations and plays castling by click", () => {
+		// GIVEN a castling step
+		const lesson = makeLesson({
+			steps: [makeStep({ fen: CASTLING_FEN, line: ["O-O"], success: "Castled." })]
+		});
+		const testSubject = renderPlayer(lesson);
+
+		// WHEN the learner selects the king
+		playClick("e1", WHITE_KING_TYPE);
+
+		// THEN both castling destinations are marked as quiet moves
+		expect(boardOptions().squareStyles).toMatchObject({
+			e1: SELECTED_SQUARE_STYLE,
+			g1: MOVE_DESTINATION_STYLE,
+			c1: MOVE_DESTINATION_STYLE
+		});
+
+		// WHEN the learner clicks the kingside castling square
+		playClick("g1");
+
+		// THEN the castle plays and the step solves
+		expect(playMoveSound).toHaveBeenCalledWith(SOUND_MOVE);
+		expect(boardOptions().position).toBe(AFTER_CASTLE_FEN);
+		expect(testSubject.getByText("Castled.")).toBeInTheDocument();
+	});
+
+	it("promotes by clicking the promotion destination", () => {
+		// GIVEN a promotion step asking for a queen
+		const lesson = makeLesson({ steps: [makeStep({ fen: PROMOTION_FEN, line: ["e8=Q"] })] });
+		renderPlayer(lesson);
+
+		// WHEN the learner selects the pawn and clicks the last rank
+		playClick("e7", WHITE_PAWN_TYPE);
+		expect(boardOptions().squareStyles).toEqual({
+			e7: SELECTED_SQUARE_STYLE,
+			e8: MOVE_DESTINATION_STYLE
+		});
+		playClick("e8");
+
+		// THEN the queen appears and the move sound plays
+		expect(boardOptions().position).toBe(AFTER_PROMOTION_FEN);
+		expect(playMoveSound).toHaveBeenCalledWith(SOUND_MOVE);
+	});
+
+	it("reports a wrong destination click and clears the selection before retrying", () => {
+		// GIVEN a capture step with a wrong-move explanation
+		const lesson = makeLesson({
+			steps: [
+				makeStep({
+					fen: CAPTURE_FEN,
+					line: ["exd5"],
+					wrong: { e5: WRONG_MAP_MESSAGE },
+					success: "Captured."
+				})
+			]
+		});
+		const testSubject = renderPlayer(lesson);
+
+		// WHEN the learner clicks a legal destination that the lesson rejects
+		playClick("e4", WHITE_PAWN_TYPE);
+		playClick("e5");
+
+		// THEN feedback and attempts appear, the selection clears and nothing plays
+		expect(testSubject.getByText(WRONG_MAP_MESSAGE)).toBeInTheDocument();
+		expect(testSubject.getByText("Attempts: 1")).toBeInTheDocument();
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(boardOptions().position).toBe(CAPTURE_FEN);
+		expect(playMoveSound).not.toHaveBeenCalled();
+
+		// WHEN the learner selects again and clicks the correct capture
+		playClick("e4", WHITE_PAWN_TYPE);
+		playClick("d5", BLACK_PAWN_TYPE);
+
+		// THEN the capture plays and the feedback clears
+		expect(playMoveSound).toHaveBeenCalledWith(SOUND_CAPTURE);
+		expect(boardOptions().position).toBe(AFTER_EXD5_FEN);
+		expect(testSubject.queryByText(WRONG_MAP_MESSAGE)).toBeNull();
+		expect(testSubject.queryByText(/Attempts:/)).toBeNull();
+	});
+
+	it("clears the selection on Escape, ignores other keys and removes the listener", () => {
+		// GIVEN a rendered step with a listener spy
+		const removeSpy = vi.spyOn(window, "removeEventListener");
+		const testSubject = renderPlayer(makeLesson());
+
+		// WHEN the learner selects a piece and presses a non-Escape key
+		playClick("e2", WHITE_PAWN_TYPE);
+		fireEvent.keyDown(window, { key: ENTER_KEY });
+
+		// THEN the selection stays
+		expect(boardOptions().squareStyles.e2).toEqual(SELECTED_SQUARE_STYLE);
+
+		// WHEN the learner switches to another piece
+		removeSpy.mockClear();
+		playClick("a2", WHITE_PAWN_TYPE);
+
+		// THEN the old keydown listener is removed
+		expect(removeSpy).toHaveBeenCalledWith(KEYDOWN_EVENT, expect.any(Function));
+
+		// WHEN the learner presses Escape
+		removeSpy.mockClear();
+		fireEvent.keyDown(window, { key: ESCAPE_KEY });
+
+		// THEN the selection clears and the listener is removed
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(removeSpy).toHaveBeenCalledWith(KEYDOWN_EVENT, expect.any(Function));
+
+		// WHEN a piece is selected and the player unmounts
+		playClick("e2", WHITE_PAWN_TYPE);
+		removeSpy.mockClear();
+		testSubject.unmount();
+
+		// THEN the listener is removed on unmount
+		expect(removeSpy).toHaveBeenCalledWith(KEYDOWN_EVENT, expect.any(Function));
+	});
+
+	it("ignores clicks on a slide and hides the markers", () => {
+		// GIVEN a slide step
+		const lesson = makeLesson({ steps: [makeSlideStep({ success: "Slide." })] });
+		renderPlayer(lesson);
+
+		// WHEN the learner clicks a piece and a square
+		playClick("e2", WHITE_PAWN_TYPE);
+		playClick("e4");
+
+		// THEN nothing is selected or played
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(boardOptions().position).toBe(START_FEN);
+		expect(playMoveSound).not.toHaveBeenCalled();
+	});
+
+	it("ignores clicks while awaiting the reply and after solving", () => {
+		// GIVEN a line waiting on an opponent reply
+		vi.useFakeTimers();
+		const lesson = makeLesson({
+			steps: [makeStep({ fen: ROOKS_FEN, line: ["Rxa8", "Rxa8"], success: "Rooks traded." })]
+		});
+		renderPlayer(lesson);
+		expect(playDrop("a1", "a8")).toBe(true);
+
+		// WHEN the learner clicks while the reply is pending
+		playClick("e1", WHITE_KING_TYPE);
+
+		// THEN nothing is selected and markers stay hidden
+		expect(boardOptions().squareStyles).toEqual({});
+
+		// WHEN the reply arrives and the step is solved
+		act(() => {
+			vi.advanceTimersByTime(AUTO_REPLY_DELAY_MS);
+		});
+		playClick("e1", WHITE_KING_TYPE);
+
+		// THEN clicks are still ignored
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(boardOptions().position).toBe(AFTER_RX_RXA8_FEN);
+		expect(playMoveSound).toHaveBeenCalledTimes(2);
+	});
+
+	it("clears a selection when the accepted line has disappeared", () => {
+		// GIVEN a step whose accepted line shrinks after rendering
+		const lineState: { value: readonly LessonMove[] } = { value: ["e4"] };
+		const step: LessonStep = {
+			...makeStep(),
+			get line() {
+				return lineState.value;
+			}
+		};
+		const lesson = makeLesson({ steps: [step] });
+		const testSubject = renderPlayer(lesson);
+		playClick("e2", WHITE_PAWN_TYPE);
+		expect(boardOptions().squareStyles.e2).toEqual(SELECTED_SQUARE_STYLE);
+
+		// WHEN the line empties and the learner clicks the destination
+		lineState.value = [];
+		playClick("e4");
+
+		// THEN the selection clears without a move, sound or attempt
+		expect(boardOptions().squareStyles).toEqual({});
+		expect(boardOptions().position).toBe(START_FEN);
+		expect(playMoveSound).not.toHaveBeenCalled();
+		expect(testSubject.queryByText(/Attempts:/)).toBeNull();
 	});
 });
 
