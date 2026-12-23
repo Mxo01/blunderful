@@ -2,6 +2,7 @@ import { Chess } from "chess.js";
 import { ArrowUpRight, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Chessboard } from "react-chessboard";
+import { BOARD_NOTATION_OPTIONS } from "@/components/app/board-notation";
 import { Button } from "@/components/ui/button";
 import { lichessAnalysisUrl } from "@/lib/lichess";
 
@@ -56,6 +57,7 @@ export function Preview() {
 							allowDragging: false,
 							allowDrawingArrows: false,
 							showAnimations: false,
+							...BOARD_NOTATION_OPTIONS,
 							boardStyle: { borderRadius: "0.5rem", overflow: "hidden" },
 							darkSquareStyle: { backgroundColor: "var(--board-dark)" },
 							lightSquareStyle: { backgroundColor: "var(--board-light)" },
