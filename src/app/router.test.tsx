@@ -13,13 +13,28 @@ vi.mock("@/features/learn/pieces-page", () => ({ PiecesPage: () => <p>pieces stu
 vi.mock("@/features/learn/player-page", () => ({
 	LearnPlayerPage: () => <p>learn player stub</p>
 }));
+vi.mock("@/features/openings/browse-page", () => ({
+	OpeningsBrowsePage: () => <p>openings browse stub</p>
+}));
+vi.mock("@/features/openings/detail-page", () => ({
+	OpeningDetailPage: () => <p>opening detail stub</p>
+}));
+vi.mock("@/features/openings/drill-page", () => ({
+	OpeningsDrillPage: () => <p>openings drill stub</p>
+}));
 
 const LEARN_LIST_STUB = "learn list stub";
 const PIECES_STUB = "pieces stub";
 const LEARN_PLAYER_STUB = "learn player stub";
+const OPENINGS_BROWSE_STUB = "openings browse stub";
+const OPENINGS_DRILL_STUB = "openings drill stub";
+const OPENING_DETAIL_STUB = "opening detail stub";
 const LEARN_LIST_ROUTE = "/learn";
 const PIECES_ROUTE = "/learn/pieces";
 const LESSON_ROUTE = "/learn/first-game";
+const OPENINGS_ROUTE = "/learn/openings";
+const OPENINGS_DRILL_ROUTE = "/learn/openings/drill";
+const OPENING_DETAIL_ROUTE = "/learn/openings/sicilian-defense";
 const SECTIONS_NAV_LABEL = "Sections";
 
 const PROFILE_URL = "http://localhost:3000/chesscom/player/erik";
@@ -99,6 +114,49 @@ describe("router", () => {
 
 		// THEN the lazily loaded pieces page is shown
 		expect(await testSubject.findByText(PIECES_STUB)).toBeInTheDocument();
+	});
+
+	it("lazily renders the openings browse page on the openings URL", async () => {
+		// GIVEN the openings URL
+		await act(async () => {
+			await router.navigate(OPENINGS_ROUTE);
+		});
+
+		// WHEN the router renders
+		const testSubject = render(<RouterProvider router={router} />);
+
+		// THEN the lazily loaded openings browse page is shown, not the lesson player
+		expect(await testSubject.findByText(OPENINGS_BROWSE_STUB)).toBeInTheDocument();
+		expect(testSubject.queryByText(LEARN_PLAYER_STUB)).toBeNull();
+	});
+
+	it("lazily renders the openings drill page on the drill URL", async () => {
+		// GIVEN the openings drill URL
+		await act(async () => {
+			await router.navigate(OPENINGS_DRILL_ROUTE);
+		});
+
+		// WHEN the router renders
+		const testSubject = render(<RouterProvider router={router} />);
+
+		// THEN the lazily loaded drill page wins over the opening detail route
+		expect(await testSubject.findByText(OPENINGS_DRILL_STUB)).toBeInTheDocument();
+		expect(testSubject.queryByText(OPENING_DETAIL_STUB)).toBeNull();
+		expect(testSubject.queryByText(LEARN_PLAYER_STUB)).toBeNull();
+	});
+
+	it("lazily renders the opening detail page on an opening URL", async () => {
+		// GIVEN an opening detail URL
+		await act(async () => {
+			await router.navigate(OPENING_DETAIL_ROUTE);
+		});
+
+		// WHEN the router renders
+		const testSubject = render(<RouterProvider router={router} />);
+
+		// THEN the lazily loaded opening detail page is shown
+		expect(await testSubject.findByText(OPENING_DETAIL_STUB)).toBeInTheDocument();
+		expect(testSubject.queryByText(LEARN_PLAYER_STUB)).toBeNull();
 	});
 
 	it("lazily renders the player on a lesson URL", async () => {

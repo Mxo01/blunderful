@@ -393,13 +393,23 @@ export function LearnListPage() {
 							className="w-full shrink-0 sm:w-auto"
 							delay={STAGGER[2]}
 						>
-							<Button
-								size="sm"
-								asChild
-								className="h-11 w-full text-sm sm:h-8 sm:w-auto sm:text-xs"
-							>
-								<Link to="/learn/pieces">Meet the pieces</Link>
-							</Button>
+							<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+								<Button
+									size="sm"
+									asChild
+									className="h-11 w-full text-sm sm:h-8 sm:w-auto sm:text-xs"
+								>
+									<Link to="/learn/pieces">Meet the pieces</Link>
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									asChild
+									className="h-11 w-full text-sm sm:h-8 sm:w-auto sm:text-xs"
+								>
+									<Link to="/learn/openings">Openings</Link>
+								</Button>
+							</div>
 						</Reveal>
 					</div>
 					<Reveal delay={STAGGER[1]}>
