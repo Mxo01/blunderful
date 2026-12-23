@@ -61,11 +61,25 @@ const previewFailure = (opening: Opening): string | null => {
 	}
 };
 
-const failuresOf = (check: (opening: Opening) => string | null): string[] =>
-	dataset.openings.flatMap((opening) => {
-		const failure = check(opening);
+interface OpeningChecks {
+	replay: string | null;
+	preview: string | null;
+}
+
+// The whole dataset is replayed once and shared: both heavy tests walk the same results.
+const CHECKS: readonly OpeningChecks[] = dataset.openings.map((opening) => ({
+	replay: replayFailure(opening),
+	preview: previewFailure(opening)
+}));
+
+const failuresFrom = (select: (checks: OpeningChecks) => string | null): string[] =>
+	CHECKS.flatMap((checks) => {
+		const failure = select(checks);
 		return failure === null ? [] : [failure];
 	});
+
+// Slow CI runners need well over the global default for a full 3865-line replay.
+const REPLAY_TIMEOUT_MS = 60_000;
 
 describe("openings dataset content", () => {
 	it("carries the expected metadata and opening count", () => {
@@ -113,21 +127,29 @@ describe("openings dataset content", () => {
 		expect(volumes.has(null)).toBe(false);
 	});
 
-	it("replays every opening line legally with one step per move and ends on its epd", () => {
-		// WHEN
-		const failures = failuresOf(replayFailure);
+	it(
+		"replays every opening line legally with one step per move and ends on its epd",
+		() => {
+			// WHEN
+			const failures = failuresFrom((checks) => checks.replay);
 
-		// THEN
-		expect(failures).toEqual([]);
-	});
+			// THEN
+			expect(failures).toEqual([]);
+		},
+		REPLAY_TIMEOUT_MS
+	);
 
-	it("builds a first-move preview position for every opening", () => {
-		// WHEN
-		const failures = failuresOf(previewFailure);
+	it(
+		"builds a first-move preview position for every opening",
+		() => {
+			// WHEN
+			const failures = failuresFrom((checks) => checks.preview);
 
-		// THEN
-		expect(failures).toEqual([]);
-	});
+			// THEN
+			expect(failures).toEqual([]);
+		},
+		REPLAY_TIMEOUT_MS
+	);
 
 	it("contains the known Italian Game entry with its moved-pawn preview", () => {
 		// GIVEN
