@@ -7,15 +7,11 @@ import {
 	ExternalLink,
 	EyeOff,
 	History,
-	Moon,
-	Sun,
 	Swords
 } from "lucide-react";
-import { Link } from "react-router";
 import { Logo } from "@/components/app/logo";
 import { Reveal } from "@/components/app/reveal";
-import { useTheme } from "@/components/app/theme";
-import { Button } from "@/components/ui/button";
+import { TopBar } from "@/components/app/top-bar";
 import { Separator } from "@/components/ui/separator";
 import { ClosingCta } from "./closing-cta";
 import { Preview } from "./preview";
@@ -109,43 +105,6 @@ function CardGrid({ items }: { items: CardItem[] }) {
 	);
 }
 
-function LandingHeader() {
-	const { theme, toggleTheme } = useTheme();
-
-	return (
-		<header className="border-border/70 bg-background/85 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur-md">
-			<div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-				<Link
-					to="/"
-					className="focus-ring flex items-center gap-2 rounded-md"
-				>
-					<Logo className="size-6" />
-					<span className="text-base font-semibold tracking-tight">Blunderful</span>
-				</Link>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					className="ml-auto"
-					onClick={toggleTheme}
-					aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-				>
-					{theme === "dark" ? (
-						<Sun
-							className="size-4"
-							aria-hidden
-						/>
-					) : (
-						<Moon
-							className="size-4"
-							aria-hidden
-						/>
-					)}
-				</Button>
-			</div>
-		</header>
-	);
-}
-
 function Hero() {
 	return (
 		<section className="px-4 pt-16 pb-12 sm:pt-24 sm:pb-16">
@@ -198,7 +157,7 @@ export function LandingPage() {
 			id="top"
 			className="landing-surface flex min-h-dvh flex-col"
 		>
-			<LandingHeader />
+			<TopBar />
 
 			<main className="flex-1">
 				<Hero />

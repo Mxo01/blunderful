@@ -1,10 +1,9 @@
-import { Moon, RefreshCw, Sun } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Suspense } from "react";
-import { Link, NavLink, Outlet, useParams } from "react-router";
-import { Logo } from "@/components/app/logo";
+import { NavLink, Outlet, useParams } from "react-router";
 import { PlayerAvatar } from "@/components/app/player-avatar";
+import { TopBar } from "@/components/app/top-bar";
 import { CompareSheet } from "@/features/dashboard/compare";
-import { useTheme } from "@/components/app/theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,33 +12,6 @@ import { useGamesSync, type GamesState } from "./use-games";
 import { usePlayerProfile } from "./use-player-profile";
 
 const SYNCED_MONTHS = 12;
-
-function TopBar() {
-	const { theme, toggleTheme } = useTheme();
-
-	return (
-		<header className="border-border/70 bg-background/85 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40 border-b backdrop-blur-md">
-			<div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
-				<Link
-					to="/"
-					className="focus-ring flex items-center gap-2 rounded-md"
-				>
-					<Logo className="size-6" />
-					<span className="text-base font-semibold tracking-tight">Blunderful</span>
-				</Link>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					className="ml-auto"
-					onClick={toggleTheme}
-					aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-				>
-					{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-				</Button>
-			</div>
-		</header>
-	);
-}
 
 export function AppShell() {
 	const { username = "" } = useParams();
