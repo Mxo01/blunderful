@@ -275,7 +275,8 @@ export default defineConfig({
 		trailingComma: "none",
 		singleAttributePerLine: true,
 		sortPackageJson: false,
-		ignorePatterns: []
+		// Generated compact dataset; reformatting would bloat the on-demand payload.
+		ignorePatterns: ["public/openings/openings.json"]
 	},
 	plugins: lazyPlugins(() => [react(), tailwindcss()]),
 	server: { port: 5173, proxy: chessComProxy },

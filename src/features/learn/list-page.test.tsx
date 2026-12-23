@@ -297,7 +297,7 @@ beforeEach(() => {
 });
 
 describe("LearnListPage", () => {
-	it("renders the non-piece lessons with summaries, step counts and the pieces link", () => {
+	it("renders the non-piece lessons with summaries, step counts and the pieces and openings links", () => {
 		// GIVEN the default lesson list and no IntersectionObserver
 		vi.stubGlobal("IntersectionObserver", undefined);
 		const animation = stubAnimationFrames();
@@ -316,6 +316,11 @@ describe("LearnListPage", () => {
 		const piecesLink = testSubject.getByRole("link", { name: "Meet the pieces" });
 		expect(piecesLink).toHaveAttribute("href", "/learn/pieces");
 		expect(piecesLink.querySelector("svg")).toBeNull();
+
+		// THEN the openings link carries its label to the openings browser without an icon
+		const openingsLink = testSubject.getByRole("link", { name: "Openings" });
+		expect(openingsLink).toHaveAttribute("href", "/learn/openings");
+		expect(openingsLink.querySelector("svg")).toBeNull();
 
 		// THEN exactly the non-piece lessons are rendered in order
 		const links = cardLinks(track);

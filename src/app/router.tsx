@@ -21,6 +21,21 @@ const PiecesPage = lazy(() =>
 const LearnPlayerPage = lazy(() =>
 	import("@/features/learn/player-page").then((module) => ({ default: module.LearnPlayerPage }))
 );
+const OpeningsBrowsePage = lazy(() =>
+	import("@/features/openings/browse-page").then((module) => ({
+		default: module.OpeningsBrowsePage
+	}))
+);
+const OpeningDetailPage = lazy(() =>
+	import("@/features/openings/detail-page").then((module) => ({
+		default: module.OpeningDetailPage
+	}))
+);
+const OpeningsDrillPage = lazy(() =>
+	import("@/features/openings/drill-page").then((module) => ({
+		default: module.OpeningsDrillPage
+	}))
+);
 
 const routeFallback = (
 	<div className="flex min-h-dvh flex-col">
@@ -46,6 +61,30 @@ export const router = createBrowserRouter([
 		element: (
 			<Suspense fallback={routeFallback}>
 				<PiecesPage />
+			</Suspense>
+		)
+	},
+	{
+		path: "/learn/openings",
+		element: (
+			<Suspense fallback={routeFallback}>
+				<OpeningsBrowsePage />
+			</Suspense>
+		)
+	},
+	{
+		path: "/learn/openings/drill",
+		element: (
+			<Suspense fallback={routeFallback}>
+				<OpeningsDrillPage />
+			</Suspense>
+		)
+	},
+	{
+		path: "/learn/openings/:openingId",
+		element: (
+			<Suspense fallback={routeFallback}>
+				<OpeningDetailPage />
 			</Suspense>
 		)
 	},
