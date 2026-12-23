@@ -1,5 +1,6 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
+import { TopBar } from "@/components/app/top-bar";
 import { AppShell } from "./shell";
 import { LandingPage } from "@/features/landing/page";
 
@@ -11,9 +12,51 @@ const OverviewPage = lazy(() =>
 const HistoryPage = lazy(() =>
 	import("@/features/history/page").then((module) => ({ default: module.HistoryPage }))
 );
+const LearnListPage = lazy(() =>
+	import("@/features/learn/list-page").then((module) => ({ default: module.LearnListPage }))
+);
+const PiecesPage = lazy(() =>
+	import("@/features/learn/pieces-page").then((module) => ({ default: module.PiecesPage }))
+);
+const LearnPlayerPage = lazy(() =>
+	import("@/features/learn/player-page").then((module) => ({ default: module.LearnPlayerPage }))
+);
+
+const routeFallback = (
+	<div className="flex min-h-dvh flex-col">
+		<TopBar />
+		<div className="mx-auto w-full max-w-4xl px-4 py-8">
+			<div className="bg-muted/50 h-64 w-full animate-pulse rounded-xl" />
+		</div>
+	</div>
+);
 
 export const router = createBrowserRouter([
 	{ path: "/", element: <LandingPage /> },
+	{
+		path: "/learn",
+		element: (
+			<Suspense fallback={routeFallback}>
+				<LearnListPage />
+			</Suspense>
+		)
+	},
+	{
+		path: "/learn/pieces",
+		element: (
+			<Suspense fallback={routeFallback}>
+				<PiecesPage />
+			</Suspense>
+		)
+	},
+	{
+		path: "/learn/:lessonId",
+		element: (
+			<Suspense fallback={routeFallback}>
+				<LearnPlayerPage />
+			</Suspense>
+		)
+	},
 	{
 		path: "/u/:username",
 		element: <AppShell />,

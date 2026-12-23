@@ -40,23 +40,28 @@ flowchart LR
   N --> T[stats: KPIs + series]
   T --> D[dashboard / history]
   D -->|Analyse| X["lichess.org/analysis/pgn/…"]
+  TB[TopBar Learn link] --> LN["/learn · /learn/pieces"]
+  LN --> LP["/learn/:lessonId lessons"]
+  LP --> LS[(localStorage: progress + mute)]
 ```
 
 ### Layers
 
-| Path                            | Job                                                                                                                         |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/chesscom/types.ts`     | The wire shape of the API and the normalized `Game` the app uses.                                                           |
-| `src/lib/chesscom/client.ts`    | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                     |
-| `src/lib/chesscom/normalize.ts` | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                  |
-| `src/lib/chesscom/sync.ts`      | Walks the monthly archives, uses the cache when it is fresh, dedupes by `uuid`.                                             |
-| `src/lib/chesscom/stats.ts`     | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure. |
-| `src/lib/lichess.ts`            | Builds the analysis URL. This is the one piece with a trap in it.                                                           |
-| `src/lib/storage.ts`            | `localStorage` cache: current month 10 minutes, past months 30 days.                                                        |
-| `src/lib/github.ts`             | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.     |
-| `src/app/`                      | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.             |
-| `src/features/<area>/`          | One folder per surface: `landing`, `dashboard`, `history`. A feature never imports from another feature.                    |
-| `src/components/ui/`            | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                              |
+| Path                             | Job                                                                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/chesscom/types.ts`      | The wire shape of the API and the normalized `Game` the app uses.                                                           |
+| `src/lib/chesscom/client.ts`     | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                     |
+| `src/lib/chesscom/normalize.ts`  | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                  |
+| `src/lib/chesscom/sync.ts`       | Walks the monthly archives, uses the cache when it is fresh, dedupes by `uuid`.                                             |
+| `src/lib/chesscom/stats.ts`      | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure. |
+| `src/lib/lichess.ts`             | Builds the analysis URL. This is the one piece with a trap in it.                                                           |
+| `src/lib/storage.ts`             | `localStorage` cache: current month 10 minutes, past months 30 days.                                                        |
+| `src/lib/github.ts`              | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.     |
+| `src/lib/learn/`                 | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                   |
+| `src/app/`                       | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.             |
+| `src/features/<area>/`           | One folder per surface: `landing`, `dashboard`, `history`, `learn`. A feature never imports from another feature.           |
+| `src/components/ui/`             | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                              |
+| `src/components/app/top-bar.tsx` | The shared header on every page: brand, Learn link and theme switch.                                                        |
 
 ### The Lichess hand-off
 
@@ -87,6 +92,37 @@ The closing block is where the app points outward: the star count, a bug report 
 form, Reddit and X share intents, a Lichess donation and Buy Me a Coffee. All of them are plain
 links, so nothing fires unless you click.
 
+### The Learn section
+
+Lessons are data rendered by one generic interactive player. Each lesson is a typed `Lesson`
+(`src/lib/learn/types.ts`); its steps carry the position (`fen`), the `prompt`, the move `line`,
+optional `hints`, a `wrong` map of SAN move to explanation, the `success` text, and an optional
+`movesFrom` square for legal-move arrows. In `line`, learner moves sit at even indexes and
+opponent replies at odd indexes; the final learner move may be an array of accepted SAN
+alternatives. Two files hold the content:
+
+- six piece lessons (king, queen, rook, bishop, knight, pawn), each tagged with its `piece`, in
+  `src/lib/learn/content/piece-lessons.ts`;
+- five basics lessons (capturing, castling, en passant and promotion, check/checkmate and
+  stalemate, the back-rank mate) in `src/lib/learn/lessons.ts`, which aggregates everything for
+  `findLesson` and `lessonsForPiece`.
+
+`validateLessons` (`src/lib/learn/validate.ts`) is pure and runs against the shipped lessons in
+tests: unique ids, non-blank text, valid FENs, legal SAN for the line, alternatives only on the
+final learner move, `wrong` keys that are legal at a learner position, and a `movesFrom` square
+holding a piece of the side to move with at least one arrow. `arrowsFromPosition`
+(`src/lib/learn/arrows.ts`) turns a square into arrows, skipping castling moves and flagging
+captures; the player draws quiet arrows blue, captures red and the hint arrow green. Completed
+lessons persist in `localStorage` under `blunderful:v1:learn` (`src/lib/learn/progress.ts`).
+
+`/learn` shows the lessons in a snap carousel whose hovered, focused or active card widens, each
+card previewing the first step on a non-interactive board. `/learn/pieces` is a mobile-first,
+single-screen carousel of the six pieces, built from `PIECE_GUIDE` (`src/lib/learn/pieces.ts`)
+and the white 3D Staunton images in `public/pieces/staunton`. The TopBar
+(`src/components/app/top-bar.tsx`) carries the Learn link on every page. Sounds are two bundled
+CC0 recordings in `public/sounds`, played through an `HTMLAudioElement` on moves and captures; the
+mute toggle persists under `blunderful:v1:learn:sound` (`src/lib/learn/sound.ts`).
+
 ## Stack
 
 React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui (Radix), Recharts, `chess.js` and
@@ -95,7 +131,7 @@ React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui (Radix), Recharts, `chess
 types in one pass. There is no ESLint or Prettier config file; both live in `vite.config.ts`.
 
 The dashboard routes are lazy-loaded: Recharts is half a megabyte and has no business in front of
-the landing page.
+the landing page. The Learn routes (`/learn`, `/learn/pieces`, `/learn/:lessonId`) are lazy too.
 
 ## Commands
 
@@ -133,6 +169,21 @@ directory. The build settings live in Cloudflare, not in the repo.
 - A new KPI: extend `Kpis` and `computeKpis`, then add a `KpiCard`.
 - A new filter or column: `features/history/page.tsx`, the `Game` type already carries the data.
 - Sync behaviour (months, cache TTL, backoff): `sync.ts` and `storage.ts`.
+- A new lesson: add a `Lesson` to `src/lib/learn/content/piece-lessons.ts` or
+  `src/lib/learn/lessons.ts`; the lesson tests run `validateLessons` over all of them.
+- A piece's guide text or value: `src/lib/learn/pieces.ts` (`PIECE_GUIDE`, `PIECE_VALUES`).
+- Board sounds or mute behaviour: `src/lib/learn/sound.ts` and `public/sounds`.
+
+## Credits
+
+- **Sounds**: `move.mp3` is "Piece Placement.mp3" and `capture.mp3` is "Piece Capture.mp3" by
+  el_boss (Freesound IDs [546119](https://freesound.org/people/el_boss/sounds/546119/) and
+  [546120](https://freesound.org/people/el_boss/sounds/546120/)), CC0 1.0, bundled in
+  `public/sounds`. Details in [`public/sounds/CREDITS.md`](public/sounds/CREDITS.md).
+- **3D pieces**: the Staunton white set by James Clarke (clarkerubber,
+  [Staunton-Pieces](https://github.com/clarkerubber/Staunton-Pieces)), MIT, sourced from
+  `lichess-org/lila` `public/images/staunton/piece/Basic` and bundled in
+  `public/pieces/staunton`. Details in [`public/pieces/CREDITS.md`](public/pieces/CREDITS.md).
 
 ## Limits, honestly
 
@@ -146,13 +197,16 @@ directory. The build settings live in Cloudflare, not in the repo.
 - Time pressure needs the `%clk` comments in the PGN. Games without them are simply excluded.
 - Twelve months is a lot of games for an active player: the first sync is serial and takes a
   while, later visits read the cache.
-- There is no engine in the app by design. Lichess runs it, better and for free.
+- There is no engine in the app by design. Lichess runs it, better and for free. Learn has no
+  engine either: answers are checked as legal SAN moves with `chess.js`.
+- Learn progress and the sound mute preference live in this browser's `localStorage` only.
+  Lessons, sounds and 3D pieces are bundled locally, so Learn makes no network calls.
 
 ## Quality
 
-- **Unit tests**: 36 files, 406 tests, `vp test run --coverage` gated at **100% on statements,
-  branches, functions and lines**. The only exclusions are the vendored shadcn primitives,
-  `main.tsx` and the test helpers.
+- **Unit tests**: 52 files, 638 tests, `vp test run --coverage` gated at **100% on statements,
+  branches, functions and lines** across 59 source files. The only exclusions are the vendored
+  shadcn primitives, `main.tsx` and the test helpers.
 - **CI** (`.github/workflows/ci.yml`): on every pull request into `main` it runs the production
   audit, `vp check`, the coverage gate and the build. Nothing runs on a feature push or on
   `main`.
