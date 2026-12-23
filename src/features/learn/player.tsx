@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import { ArrowLeft, Check, Lightbulb, Volume2, VolumeX } from "lucide-react";
 import {
 	useCallback,
@@ -7,9 +7,15 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	type CSSProperties,
 	type ReactNode
 } from "react";
-import { Chessboard, type Arrow, type PieceDropHandlerArgs } from "react-chessboard";
+import {
+	Chessboard,
+	type Arrow,
+	type PieceDropHandlerArgs,
+	type SquareHandlerArgs
+} from "react-chessboard";
 import { BOARD_NOTATION_OPTIONS } from "@/components/app/board-notation";
 import { EmptyState } from "@/components/app/empty-state";
 import { Reveal } from "@/components/app/reveal";
@@ -38,6 +44,18 @@ const SLIDE_MOVE_COUNT = 0;
 const QUIET_ARROW_COLOR = "#3b82f6";
 const CAPTURE_ARROW_COLOR = "#ef4444";
 const HINT_ARROW_COLOR = "#22c55e";
+// Lichess-style click-to-move markers: dark translucent dot on empty squares,
+// ring around capturable pieces; readable over both square colours and themes.
+const MOVE_MARKER_COLOR = "rgba(0, 0, 0, 0.3)";
+const SELECTED_SQUARE_STYLE: CSSProperties = {
+	backgroundColor: "var(--board-highlight)"
+};
+const MOVE_DESTINATION_STYLE: CSSProperties = {
+	backgroundImage: `radial-gradient(circle, ${MOVE_MARKER_COLOR} 0%, ${MOVE_MARKER_COLOR} 22%, transparent 23%)`
+};
+const CAPTURE_DESTINATION_STYLE: CSSProperties = {
+	backgroundImage: `radial-gradient(circle, transparent 0%, transparent 68%, ${MOVE_MARKER_COLOR} 69%, ${MOVE_MARKER_COLOR} 80%, transparent 81%)`
+};
 
 type BoardOrientation = "white" | "black";
 
@@ -75,6 +93,17 @@ function legalMoves(fen: string, from: string, to: string): MoveCandidate[] {
 		}
 	}
 	return candidates;
+}
+
+/** Legal destinations for the piece on `from`, flagged when the move captures. */
+function legalDestinations(fen: string, from: Square): Map<string, boolean> {
+	const destinations = new Map<string, boolean>();
+	const moves = new Chess(fen).moves({ square: from, verbose: true });
+	for (const move of moves) {
+		const capture = move.captured !== undefined;
+		destinations.set(move.to, (destinations.get(move.to) ?? false) || capture);
+	}
+	return destinations;
 }
 
 function acceptedTokens(move: LessonStep["line"][number]): readonly string[] {
@@ -185,6 +214,7 @@ function StepView({
 	const [attempts, setAttempts] = useState(0);
 	const [hintsShown, setHintsShown] = useState(0);
 	const [hintArrowShown, setHintArrowShown] = useState(false);
+	const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
 
 	const awaitingReply = !isSlide && !solved && lineIndex % 2 === 1 && lineIndex < step.line.length;
 	const interactive = !isSlide && !solved && !awaitingReply;
@@ -192,6 +222,8 @@ function StepView({
 	// The learner sits on the side to move at the step's start; keep the board
 	// there while the opponent's reply flips the live turn for a moment.
 	const learnerTurn = currentTurn(step.fen);
+	// Ignore any stale selection the moment the board stops accepting moves.
+	const selected = interactive ? selectedSquare : null;
 
 	const diagramArrows = useMemo<Arrow[]>(() => {
 		if (!step.movesFrom) return [];
@@ -201,6 +233,29 @@ function StepView({
 			color: arrow.capture ? CAPTURE_ARROW_COLOR : QUIET_ARROW_COLOR
 		}));
 	}, [step.fen, step.movesFrom]);
+
+	const destinations = useMemo(() => {
+		if (selected === null) return new Map<string, boolean>();
+		return legalDestinations(position, selected);
+	}, [position, selected]);
+
+	const squareStyles = useMemo(() => {
+		if (selected === null) return {};
+		const styles: Record<string, CSSProperties> = { [selected]: SELECTED_SQUARE_STYLE };
+		for (const [square, capture] of destinations) {
+			styles[square] = capture ? CAPTURE_DESTINATION_STYLE : MOVE_DESTINATION_STYLE;
+		}
+		return styles;
+	}, [destinations, selected]);
+
+	useEffect(() => {
+		if (selected === null) return;
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setSelectedSquare(null);
+		}
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, [selected]);
 
 	useEffect(() => {
 		if (!awaitingReply) return;
@@ -229,13 +284,15 @@ function StepView({
 		return () => window.clearTimeout(timer);
 	}, [awaitingReply, isLastStep, lessonId, lineIndex, position, step.line]);
 
-	function handlePieceDrop({ sourceSquare, targetSquare }: PieceDropHandlerArgs): boolean {
-		if (!interactive || targetSquare === null || targetSquare === sourceSquare) return false;
+	/** Shared by drag and click: validate against the lesson line and apply. */
+	function attemptMove(from: string, to: string): boolean {
+		if (!interactive) return false;
+		setSelectedSquare(null);
 		const accepted = step.line[lineIndex];
 		if (accepted === undefined) return false;
 
 		const tokens = acceptedTokens(accepted);
-		const candidates = legalMoves(position, sourceSquare, targetSquare);
+		const candidates = legalMoves(position, from, to);
 		const match = candidates.find((candidate) => tokens.includes(candidate.san));
 
 		if (match === undefined) {
@@ -260,6 +317,25 @@ function StepView({
 			if (isLastStep) markLessonCompleted(lessonId);
 		}
 		return true;
+	}
+
+	function handlePieceDrop({ sourceSquare, targetSquare }: PieceDropHandlerArgs): boolean {
+		if (targetSquare === null || targetSquare === sourceSquare) return false;
+		return attemptMove(sourceSquare, targetSquare);
+	}
+
+	function handleSquareClick({ piece, square }: SquareHandlerArgs) {
+		if (!interactive) return;
+		if (selected === square) {
+			setSelectedSquare(null);
+			return;
+		}
+		if (selected !== null && destinations.has(square)) {
+			attemptMove(selected, square);
+			return;
+		}
+		const movable = piece !== null && piece.pieceType.startsWith(turn);
+		setSelectedSquare(movable ? (square as Square) : null);
 	}
 
 	const hints = step.hints ?? [];
@@ -306,7 +382,9 @@ function StepView({
 						darkSquareStyle: { backgroundColor: "var(--board-dark)" },
 						lightSquareStyle: { backgroundColor: "var(--board-light)" },
 						canDragPiece: ({ piece }) => interactive && piece.pieceType.startsWith(turn),
-						onPieceDrop: handlePieceDrop
+						onPieceDrop: handlePieceDrop,
+						onSquareClick: handleSquareClick,
+						squareStyles
 					}}
 				/>
 			</div>
