@@ -49,6 +49,7 @@ const TRACK_LEFT_PX = 100;
 const FIRST_SLIDE_LEFT_PX = 100;
 const SECOND_SLIDE_LEFT_PX = 420;
 const NEXT_SLIDE_DELTA_PX = SECOND_SLIDE_LEFT_PX - TRACK_LEFT_PX;
+const DARK_THEME_CLASS = "dark";
 
 interface MatchMediaOptions {
 	reducedMotion?: boolean;
@@ -191,11 +192,13 @@ function reactOnClick(element: Element): (() => void) | undefined {
 }
 
 afterEach(() => {
+	document.documentElement.classList.remove(DARK_THEME_CLASS);
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
 beforeEach(() => {
+	document.documentElement.classList.remove(DARK_THEME_CLASS);
 	guideBox.current.splice(0, guideBox.current.length, ...guideBox.original);
 	lessonsBox.findForPiece = null;
 	stubMatchMedia();

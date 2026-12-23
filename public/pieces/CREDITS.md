@@ -1,4 +1,4 @@
-# Staunton 3D piece set (white)
+# Staunton 3D piece set (white and black)
 
 - **Author:** James Clarke (clarkerubber)
 - **Repository:** https://github.com/clarkerubber/Staunton-Pieces
@@ -39,7 +39,13 @@ https://github.com/lichess-org/lila/tree/master/public/images/staunton/piece/Bas
 - `White-Rook.webp` → `staunton/rook.webp`
 - `White-Queen.webp` → `staunton/queen.webp`
 - `White-King.webp` → `staunton/king.webp`
+- `Black-Pawn.webp` → `staunton/black-pawn.webp`
+- `Black-Knight.webp` → `staunton/black-knight.webp`
+- `Black-Bishop.webp` → `staunton/black-bishop.webp`
+- `Black-Rook.webp` → `staunton/black-rook.webp`
+- `Black-Queen.webp` → `staunton/black-queen.webp`
+- `Black-King.webp` → `staunton/black-king.webp`
 
 lila's `COPYING.md` attributes `public/images/staunton` to James Clarke under the
-MIT licence. Only the `Basic` white set was used here; the `CubesAndPi`
+MIT licence. Only the `Basic` white and black sets were used here; the `CubesAndPi`
 (AGPLv3+) and `piece/Staunton` (non-free) exceptions were not used.
