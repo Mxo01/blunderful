@@ -26,6 +26,7 @@ const SCROLL_EDGE_PX = 1;
 const SCROLL_TARGET_TOLERANCE_PX = 4;
 const WIDTH_TRANSITION_MS = 500;
 const PROGRAMMATIC_SETTLE_FALLBACK_MS = WIDTH_TRANSITION_MS + 300;
+const MANUAL_SETTLE_DEBOUNCE_MS = 140;
 
 function stepCountLabel(count: number): string {
 	return count === 1 ? "1 step" : `${count} steps`;
@@ -92,7 +93,7 @@ function LessonCard({
 	return (
 		<li
 			className={cn(
-				"min-w-0 shrink-0 snap-start transition-[width] duration-500 ease-out",
+				"min-w-0 shrink-0 transition-[width] duration-500 ease-out",
 				CARD_HEIGHT_CLASS,
 				isEmphasized ? CARD_EMPHASIZED_WIDTH_CLASS : CARD_NARROW_WIDTH_CLASS
 			)}
@@ -143,18 +144,19 @@ function LessonCard({
 export function LearnListPage() {
 	const lessons = LESSONS.filter((lesson) => lesson.piece === undefined);
 	const trackRef = useRef<HTMLUListElement>(null);
-	const scrollFrameRef = useRef<number | null>(null);
 	const programmaticFrameRef = useRef<number | null>(null);
 	const isProgrammaticRef = useRef(false);
-	const programmaticTargetRef = useRef<number | null>(null);
+	const programmaticTargetRef = useRef(0);
 	const programmaticLeftRef = useRef<number | null>(null);
 	const programmaticStartRef = useRef(0);
 	const settleTimerRef = useRef<number | null>(null);
 	const settleGenerationRef = useRef(0);
+	const activeIndexRef = useRef(0);
+	const touchingRef = useRef(false);
+	const manualSettleTimerRef = useRef<number | null>(null);
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 	const [focusIndex, setFocusIndex] = useState<number | null>(null);
-	const [isProgrammatic, setIsProgrammatic] = useState(false);
 	const [programmaticRequest, setProgrammaticRequest] = useState<{
 		targetIndex: number;
 		generation: number;
@@ -163,40 +165,15 @@ export function LearnListPage() {
 	const [canScrollNext, setCanScrollNext] = useState(false);
 	const emphasizedIndex = hoverIndex ?? focusIndex ?? activeIndex;
 
-	const updateScrollState = useCallback((preserveIndex?: number | null) => {
+	const updateScrollState = useCallback((preserveIndex: number) => {
 		const track = trackRef.current;
 		if (!track) return;
 		const maxScroll = track.scrollWidth - track.clientWidth;
 		setCanScrollPrev(track.scrollLeft > SCROLL_EDGE_PX);
 		setCanScrollNext(track.scrollLeft < maxScroll - SCROLL_EDGE_PX);
-
-		if (preserveIndex != null) {
-			setActiveIndex(preserveIndex);
-			return;
-		}
-
-		const trackLeft = track.getBoundingClientRect().left;
-		let closestIndex = 0;
-		let closestDistance = Number.POSITIVE_INFINITY;
-		for (let index = 0; index < track.children.length; index += 1) {
-			const card = track.children[index];
-			if (!(card instanceof HTMLElement)) continue;
-			const distance = Math.abs(card.getBoundingClientRect().left - trackLeft);
-			if (distance < closestDistance) {
-				closestDistance = distance;
-				closestIndex = index;
-			}
-		}
-		setActiveIndex(closestIndex);
+		activeIndexRef.current = preserveIndex;
+		setActiveIndex(preserveIndex);
 	}, []);
-
-	const scheduleScrollState = useCallback(() => {
-		if (isProgrammaticRef.current || scrollFrameRef.current !== null) return;
-		scrollFrameRef.current = requestAnimationFrame(() => {
-			scrollFrameRef.current = null;
-			updateScrollState();
-		});
-	}, [updateScrollState]);
 
 	const finalizeProgrammatic = useCallback(
 		(generation: number) => {
@@ -206,14 +183,90 @@ export function LearnListPage() {
 				settleTimerRef.current = null;
 			}
 			isProgrammaticRef.current = false;
-			setIsProgrammatic(false);
 			updateScrollState(programmaticTargetRef.current);
 		},
 		[updateScrollState]
 	);
 
+	const beginProgrammaticMove = useCallback(
+		(track: HTMLUListElement, targetIndex: number) => {
+			const cardCount = track.children.length;
+			setHoverIndex(null);
+			setFocusIndex(null);
+			setActiveIndex(targetIndex);
+			activeIndexRef.current = targetIndex;
+			setCanScrollPrev(targetIndex > 0);
+			setCanScrollNext(targetIndex < cardCount - 1);
+
+			isProgrammaticRef.current = true;
+			programmaticTargetRef.current = targetIndex;
+			programmaticLeftRef.current = null;
+			programmaticStartRef.current = performance.now();
+			const generation = settleGenerationRef.current + 1;
+			settleGenerationRef.current = generation;
+			if (programmaticFrameRef.current !== null) {
+				cancelAnimationFrame(programmaticFrameRef.current);
+				programmaticFrameRef.current = null;
+			}
+			if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+			if (manualSettleTimerRef.current !== null) {
+				window.clearTimeout(manualSettleTimerRef.current);
+				manualSettleTimerRef.current = null;
+			}
+			settleTimerRef.current = window.setTimeout(
+				() => finalizeProgrammatic(generation),
+				PROGRAMMATIC_SETTLE_FALLBACK_MS
+			);
+			setProgrammaticRequest({ targetIndex, generation });
+		},
+		[finalizeProgrammatic]
+	);
+
+	const clearManualSettle = useCallback(() => {
+		if (manualSettleTimerRef.current !== null) {
+			window.clearTimeout(manualSettleTimerRef.current);
+			manualSettleTimerRef.current = null;
+		}
+	}, []);
+
+	const settleManualScroll = useCallback(() => {
+		const track = trackRef.current;
+		if (!track) return;
+		const cardCount = track.children.length;
+		if (cardCount === 0) return;
+
+		let targetIndex = 0;
+		let closestDistance = Number.POSITIVE_INFINITY;
+		for (let index = 0; index < cardCount; index += 1) {
+			const distance = Math.abs(track.scrollLeft - finalScrollLeft(track, index));
+			if (distance < closestDistance) {
+				closestDistance = distance;
+				targetIndex = index;
+			}
+		}
+
+		if (targetIndex === activeIndexRef.current && closestDistance <= SCROLL_TARGET_TOLERANCE_PX) {
+			clearManualSettle();
+			updateScrollState(targetIndex);
+			return;
+		}
+		beginProgrammaticMove(track, targetIndex);
+	}, [beginProgrammaticMove, clearManualSettle, updateScrollState]);
+
+	const scheduleManualSettle = useCallback(() => {
+		if (isProgrammaticRef.current) return;
+		clearManualSettle();
+		manualSettleTimerRef.current = window.setTimeout(() => {
+			manualSettleTimerRef.current = null;
+			settleManualScroll();
+		}, MANUAL_SETTLE_DEBOUNCE_MS);
+	}, [clearManualSettle, settleManualScroll]);
+
 	const handleScrollEnd = useCallback(() => {
-		if (!isProgrammaticRef.current) return;
+		if (!isProgrammaticRef.current) {
+			if (!touchingRef.current) settleManualScroll();
+			return;
+		}
 		const track = trackRef.current;
 		const expectedLeft = programmaticLeftRef.current;
 		if (!track || expectedLeft === null) return;
@@ -230,16 +283,29 @@ export function LearnListPage() {
 			return;
 		}
 		finalizeProgrammatic(generation);
-	}, [finalizeProgrammatic]);
+	}, [finalizeProgrammatic, settleManualScroll]);
+
+	const handleResize = useCallback(() => {
+		const track = trackRef.current;
+		if (!track) return;
+		track.scrollLeft = finalScrollLeft(track, activeIndexRef.current);
+		updateScrollState(activeIndexRef.current);
+	}, [updateScrollState]);
 
 	useEffect(() => {
-		const frame = requestAnimationFrame(() => updateScrollState());
-		window.addEventListener("resize", scheduleScrollState);
+		const frame = requestAnimationFrame(() => {
+			const track = trackRef.current;
+			if (!track) return;
+			track.scrollLeft = 0;
+			updateScrollState(0);
+		});
+		window.addEventListener("resize", handleResize);
 		return () => {
 			cancelAnimationFrame(frame);
-			if (scrollFrameRef.current !== null) {
-				cancelAnimationFrame(scrollFrameRef.current);
-				scrollFrameRef.current = null;
+			window.removeEventListener("resize", handleResize);
+			if (manualSettleTimerRef.current !== null) {
+				window.clearTimeout(manualSettleTimerRef.current);
+				manualSettleTimerRef.current = null;
 			}
 			if (settleTimerRef.current !== null) {
 				window.clearTimeout(settleTimerRef.current);
@@ -251,12 +317,12 @@ export function LearnListPage() {
 			}
 			settleGenerationRef.current += 1;
 			isProgrammaticRef.current = false;
-			window.removeEventListener("resize", scheduleScrollState);
+			touchingRef.current = false;
 		};
-	}, [scheduleScrollState, updateScrollState, lessons.length]);
+	}, [handleResize, updateScrollState, lessons.length]);
 
-	// The scroll starts one frame after the commit that removes snap and applies
-	// the target emphasis, so the browser does not aim at the old snap points.
+	// The move starts one frame after the commit that applies the target
+	// emphasis, so the final layout is known when the offset is computed.
 	useEffect(() => {
 		if (programmaticRequest === null) return;
 		const track = trackRef.current;
@@ -289,36 +355,27 @@ export function LearnListPage() {
 		const cardCount = track.children.length;
 		if (cardCount === 0) return;
 
-		const baseIndex =
-			isProgrammaticRef.current && programmaticTargetRef.current !== null
-				? programmaticTargetRef.current
-				: activeIndex;
+		const baseIndex = isProgrammaticRef.current
+			? programmaticTargetRef.current
+			: activeIndexRef.current;
 		const targetIndex = Math.min(Math.max(baseIndex + direction, 0), cardCount - 1);
 		if (targetIndex === baseIndex) return;
+		beginProgrammaticMove(track, targetIndex);
+	}
 
-		setHoverIndex(null);
-		setFocusIndex(null);
-		setActiveIndex(targetIndex);
-		setCanScrollPrev(targetIndex > 0);
-		setCanScrollNext(targetIndex < cardCount - 1);
+	function handleTrackScroll() {
+		if (isProgrammaticRef.current || touchingRef.current) return;
+		scheduleManualSettle();
+	}
 
-		isProgrammaticRef.current = true;
-		setIsProgrammatic(true);
-		programmaticTargetRef.current = targetIndex;
-		programmaticLeftRef.current = null;
-		programmaticStartRef.current = performance.now();
-		const generation = settleGenerationRef.current + 1;
-		settleGenerationRef.current = generation;
-		if (programmaticFrameRef.current !== null) {
-			cancelAnimationFrame(programmaticFrameRef.current);
-			programmaticFrameRef.current = null;
-		}
-		if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
-		settleTimerRef.current = window.setTimeout(
-			() => finalizeProgrammatic(generation),
-			PROGRAMMATIC_SETTLE_FALLBACK_MS
-		);
-		setProgrammaticRequest({ targetIndex, generation });
+	function handleTouchStart() {
+		touchingRef.current = true;
+		clearManualSettle();
+	}
+
+	function handleTouchEnd() {
+		touchingRef.current = false;
+		scheduleManualSettle();
 	}
 
 	return (
@@ -400,11 +457,11 @@ export function LearnListPage() {
 						>
 							<ul
 								ref={trackRef}
-								onScroll={scheduleScrollState}
-								className={cn(
-									"no-scrollbar -mx-2 flex scroll-px-2 gap-4 overflow-x-auto overscroll-x-contain px-2 pt-3 pb-5",
-									isProgrammatic ? "snap-none" : "snap-x snap-mandatory"
-								)}
+								onScroll={handleTrackScroll}
+								onTouchStart={handleTouchStart}
+								onTouchEnd={handleTouchEnd}
+								onTouchCancel={handleTouchEnd}
+								className="no-scrollbar -mx-2 flex gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain px-2 pt-3 pb-5"
 							>
 								{lessons.map((lesson, index) => (
 									<LessonCard
