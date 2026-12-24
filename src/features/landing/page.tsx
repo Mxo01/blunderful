@@ -1,17 +1,23 @@
 import {
 	type LucideIcon,
 	ArrowUp,
+	BookOpen,
 	ChartNoAxesColumn,
 	Check,
+	Compass,
+	Crown,
 	Database,
 	ExternalLink,
 	EyeOff,
 	History,
+	Puzzle,
 	Swords
 } from "lucide-react";
+import { Link } from "react-router";
 import { Logo } from "@/components/app/logo";
 import { Reveal } from "@/components/app/reveal";
 import { TopBar } from "@/components/app/top-bar";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ClosingCta } from "./closing-cta";
 import { Preview } from "./preview";
@@ -63,6 +69,29 @@ const STEPS = [
 	}
 ];
 
+const LEARN: CardItem[] = [
+	{
+		icon: BookOpen,
+		title: "Basics and Strategies",
+		body: "Short interactive lessons on the rules, then tactics and endgames: how each piece moves, castling, forks, pins and mating patterns. You answer each step by moving the pieces on the board, and progress stays in this browser."
+	},
+	{
+		icon: Puzzle,
+		title: "The daily puzzle",
+		body: "A fresh Lichess puzzle every day, fetched from lichess.org/api/puzzle/daily when you open Learn. Solve it on the board and come back tomorrow for the next."
+	},
+	{
+		icon: Compass,
+		title: "Openings",
+		body: "Browse the openings by ECO volume, read the main lines move by move, then drill them against the board until they stick."
+	},
+	{
+		icon: Crown,
+		title: "Meet the pieces",
+		body: "A short guide to the six pieces, from the king to the pawn, with a lesson on how each one moves."
+	}
+];
+
 const WHAT_IT_DOES_NOT_DO: CardItem[] = [
 	{
 		icon: ExternalLink,
@@ -77,13 +106,19 @@ const WHAT_IT_DOES_NOT_DO: CardItem[] = [
 	{
 		icon: EyeOff,
 		title: "No tracking",
-		body: "No analytics, no cookies, no third-party scripts, no adverts. The only requests are the ones to chess.com, the star count from the public GitHub API, and the click you make to Lichess."
+		body: "No analytics, no cookies, no third-party scripts, no adverts. The only requests are the ones to chess.com, the star count from the public GitHub API, the daily puzzle from lichess.org/api/puzzle/daily when you open Learn, and the click you make to Lichess."
 	}
 ];
 
-function CardGrid({ items }: { items: CardItem[] }) {
+function CardGrid({
+	items,
+	gridClassName = "sm:grid-cols-3"
+}: {
+	items: CardItem[];
+	gridClassName?: string;
+}) {
 	return (
-		<div className="mt-10 grid gap-4 sm:grid-cols-3">
+		<div className={`mt-10 grid gap-4 ${gridClassName}`}>
 			{items.map((item, index) => (
 				<Reveal
 					key={item.title}
@@ -214,6 +249,48 @@ export function LandingPage() {
 				<section className="border-border/70 border-y">
 					<div className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
 						<Reveal>
+							<h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">Learn</h2>
+						</Reveal>
+						<Reveal delay={STAGGER[1]}>
+							<p className="text-muted-foreground mt-3 max-w-2xl text-sm leading-relaxed sm:text-base">
+								The part you can practise straight away: lessons, a puzzle a day, openings and the
+								pieces. Free, in the browser, no account.
+							</p>
+						</Reveal>
+						<CardGrid
+							items={LEARN}
+							gridClassName="sm:grid-cols-2"
+						/>
+						<Reveal delay={STAGGER[2]}>
+							<div className="mt-8 flex flex-wrap gap-2">
+								<Button
+									asChild
+									className="h-11 px-4 text-sm sm:h-9 sm:text-sm"
+								>
+									<Link to="/learn">Start learning</Link>
+								</Button>
+								<Button
+									asChild
+									variant="outline"
+									className="h-11 px-4 text-sm sm:h-9 sm:text-sm"
+								>
+									<Link to="/learn/openings">Browse openings</Link>
+								</Button>
+								<Button
+									asChild
+									variant="outline"
+									className="h-11 px-4 text-sm sm:h-9 sm:text-sm"
+								>
+									<Link to="/learn/pieces">Meet the pieces</Link>
+								</Button>
+							</div>
+						</Reveal>
+					</div>
+				</section>
+
+				<section>
+					<div className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
+						<Reveal>
 							<h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">
 								What it does not do
 							</h2>
@@ -247,7 +324,9 @@ export function LandingPage() {
 					</div>
 				</section>
 
-				<ClosingCta />
+				<div className="border-border/70 border-t">
+					<ClosingCta />
+				</div>
 			</main>
 
 			<Separator />
