@@ -5,11 +5,15 @@ export const PIECES = ["king", "queen", "rook", "bishop", "knight", "pawn"] as c
 
 export type PieceKind = (typeof PIECES)[number];
 
+export type LessonTrack = "basics" | "strategies";
+
 export interface Lesson {
 	id: string;
 	title: string;
 	summary: string;
 	piece?: PieceKind;
+	/** Section of the learn list; lessons without one belong to basics. */
+	track?: LessonTrack;
 	steps: readonly LessonStep[];
 }
 

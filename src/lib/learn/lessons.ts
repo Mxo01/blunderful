@@ -1,5 +1,6 @@
 import { PIECE_LESSONS } from "./content/piece-lessons";
-import type { Lesson, PieceKind } from "./types";
+import { STRATEGY_LESSONS } from "./content/strategy-lessons";
+import type { Lesson, LessonStep, PieceKind } from "./types";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const CASTLING_FEN = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
@@ -288,11 +289,33 @@ export const LESSONS: readonly Lesson[] = [
 					"A single pawn move such as h7 to h6 gives the king a flight square and prevents back-rank mate."
 			}
 		]
-	}
+	},
+	...STRATEGY_LESSONS
 ];
 
 export function findLesson(id: string): Lesson | undefined {
 	return LESSONS.find((lesson) => lesson.id === id);
+}
+
+/** A step with a move line is an exercise; an empty line is an explanation slide. */
+export function isExerciseStep(step: LessonStep): boolean {
+	return step.line.length > 0;
+}
+
+export function exerciseCount(lesson: Lesson): number {
+	return lesson.steps.filter(isExerciseStep).length;
+}
+
+/** 1-based position among exercise steps, or null when the step is a slide. */
+export function exerciseNumberAt(lesson: Lesson, stepIndex: number): number | null {
+	const step = lesson.steps[stepIndex];
+	if (step === undefined || !isExerciseStep(step)) return null;
+	let count = 0;
+	for (let index = 0; index <= stepIndex; index += 1) {
+		const candidate = lesson.steps[index];
+		if (candidate !== undefined && isExerciseStep(candidate)) count += 1;
+	}
+	return count;
 }
 
 export function lessonsForPiece(piece: PieceKind): readonly Lesson[] {
