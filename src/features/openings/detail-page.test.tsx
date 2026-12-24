@@ -19,12 +19,19 @@ const MAIN_OPENING_NAME = "Main opening";
 const MAIN_LINE_PGN = "1. e4 e5 2. Nf3";
 const MAIN_EPD = "epd-main";
 const OTHER_EPD = "epd-other";
+const EPD_AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -";
 const SPECIAL_OPENING_ID = "opening:1";
 const MISSING_OPENING_ID = "unknown-opening";
 const UNKNOWN_VOLUME_ECO = "Z99";
 const SECOND_OPENING_ID = "opening-second";
 const SECOND_OPENING_NAME = "Second opening";
 const SECOND_LINE_PGN = "1. d4 d5";
+const E4_TRANSPOSITION_ALPHA_ID = "transposition-alpha";
+const E4_TRANSPOSITION_ALPHA_NAME = "Alpha transposition";
+const E4_TRANSPOSITION_ZETA_ID = "transposition-zeta";
+const E4_TRANSPOSITION_ZETA_NAME = "Zeta transposition";
+const FINAL_TRANSPOSITION_ID = "final-counterpart";
+const FINAL_TRANSPOSITION_NAME = "Final counterpart";
 
 const OPENINGS_PATH = "/learn/openings";
 const DETAIL_ROUTE = `${OPENINGS_PATH}/${MAIN_OPENING_ID}`;
@@ -39,6 +46,11 @@ const ERROR_TITLE = "Openings did not load";
 const ERROR_MESSAGE = "HTTP 500";
 const NOT_FOUND_TITLE = "Opening not found";
 const TRANSPOSITIONS_HEADING = "Transpositions";
+const TRANSPOSES_TO_HEADING = "Transposes to";
+const TRANSPOSES_TO_BODY = "This move reaches the final position of another opening.";
+const E4_TRANSPOSITION_NAMES = `${E4_TRANSPOSITION_ALPHA_NAME}, ${E4_TRANSPOSITION_ZETA_NAME}`;
+const TRANSPOSES_TO_TITLE = `Transposes to ${E4_TRANSPOSITION_NAMES}`;
+const TRANSPOSES_TO_SR_TEXT = `transposes to ${E4_TRANSPOSITION_NAMES}`;
 const TRY_AGAIN_LABEL = "Try again";
 
 const DEFAULT_ECO = "C20";
@@ -77,6 +89,10 @@ const openingsHook = vi.hoisted<OpeningsHookProbe>(() => ({
 	retry: vi.fn<() => void>()
 }));
 
+const transpositionsOverride = vi.hoisted<{ result: Opening[][] | null }>(() => ({
+	result: null
+}));
+
 vi.mock("react-chessboard", () => ({
 	defaultPieces: {},
 	Chessboard: (props: { options: BoardProbeOptions }) => {
@@ -88,6 +104,15 @@ vi.mock("react-chessboard", () => ({
 vi.mock("./use-openings", () => ({
 	useOpenings: () => ({ state: openingsHook.state, retry: openingsHook.retry })
 }));
+
+vi.mock("@/lib/openings/dataset", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/openings/dataset")>();
+	return {
+		...actual,
+		lineTranspositions: (...args: Parameters<typeof actual.lineTranspositions>) =>
+			transpositionsOverride.result ?? actual.lineTranspositions(...args)
+	};
+});
 
 function makeOpening(overrides: Partial<Opening> = {}): Opening {
 	return {
@@ -137,6 +162,7 @@ beforeEach(() => {
 	probe.options = null;
 	openingsHook.state = { status: "loading" };
 	openingsHook.retry.mockClear();
+	transpositionsOverride.result = null;
 });
 
 describe("OpeningDetailPage states", () => {
@@ -395,6 +421,117 @@ describe("OpeningDetailPage transpositions", () => {
 		expect(links[0]).toHaveAttribute("href", `${OPENINGS_PATH}/alpha`);
 		expect(links[1]).toHaveAttribute("href", `${OPENINGS_PATH}/zeta`);
 		expect(testSubject.queryByRole("link", { name: "Other line" })).toBeNull();
+	});
+});
+
+describe("OpeningDetailPage along-line transpositions", () => {
+	const TRANSPOSITION_LIBRARY: readonly Opening[] = [
+		makeOpening(),
+		makeOpening({
+			id: E4_TRANSPOSITION_ALPHA_ID,
+			name: E4_TRANSPOSITION_ALPHA_NAME,
+			epd: EPD_AFTER_E4
+		}),
+		makeOpening({
+			id: E4_TRANSPOSITION_ZETA_ID,
+			name: E4_TRANSPOSITION_ZETA_NAME,
+			epd: EPD_AFTER_E4
+		}),
+		makeOpening({
+			id: FINAL_TRANSPOSITION_ID,
+			name: FINAL_TRANSPOSITION_NAME,
+			epd: MAIN_EPD
+		})
+	];
+	const E4_MARKED_LABEL = `${E4_STEP_LABEL} ${TRANSPOSES_TO_SR_TEXT}`;
+
+	it("marks transposing plies with a title, icon and screen-reader text", () => {
+		// GIVEN two openings sharing the position after e4
+		setReady(TRANSPOSITION_LIBRARY);
+
+		// WHEN the main opening renders
+		const testSubject = renderDetail(DETAIL_ROUTE);
+
+		// THEN the e4 step is marked with the sorted opening names
+		const e4Button = stepButton(testSubject, E4_MARKED_LABEL);
+		expect(e4Button).toHaveAttribute("title", TRANSPOSES_TO_TITLE);
+		const srOnly = within(e4Button).getByText(TRANSPOSES_TO_SR_TEXT);
+		expect(srOnly).toHaveClass("sr-only");
+		const icon = e4Button.querySelector("svg");
+		expect(icon).not.toBeNull();
+		expect(icon).toHaveClass("lucide-arrow-left-right");
+		expect(icon).toHaveAttribute("aria-hidden", "true");
+
+		// THEN the non-matching steps keep their plain labels without markers
+		for (const label of [E5_STEP_LABEL, NF3_STEP_LABEL]) {
+			const button = stepButton(testSubject, label);
+			expect(button).not.toHaveAttribute("title");
+			expect(button.querySelector("svg")).toBeNull();
+			expect(button.querySelector(".sr-only")).toBeNull();
+		}
+	});
+
+	it("shows Transposes to links only at the matching ply and keeps Transpositions", () => {
+		// GIVEN the main opening, two transpositions after e4 and one final transposition
+		setReady(TRANSPOSITION_LIBRARY);
+
+		// WHEN the page starts at ply 0
+		const testSubject = renderDetail(DETAIL_ROUTE);
+
+		// THEN no Transposes to section shows while the final Transpositions section does
+		expect(testSubject.queryByRole("heading", { name: TRANSPOSES_TO_HEADING })).toBeNull();
+		expect(testSubject.queryByText(TRANSPOSES_TO_BODY)).toBeNull();
+		const finalLink = testSubject.getByRole("link", { name: FINAL_TRANSPOSITION_NAME });
+		expect(finalLink).toHaveAttribute("href", `${OPENINGS_PATH}/${FINAL_TRANSPOSITION_ID}`);
+		expect(testSubject.getByRole("heading", { name: TRANSPOSITIONS_HEADING })).toBeInTheDocument();
+
+		// WHEN the learner selects a step with no transpositions
+		fireEvent.click(stepButton(testSubject, E5_STEP_LABEL));
+
+		// THEN the Transposes to section stays hidden and the final one stays
+		expect(testSubject.queryByRole("heading", { name: TRANSPOSES_TO_HEADING })).toBeNull();
+		expect(testSubject.getByRole("heading", { name: TRANSPOSITIONS_HEADING })).toBeInTheDocument();
+
+		// WHEN the learner selects the transposing e4 step
+		fireEvent.click(stepButton(testSubject, E4_MARKED_LABEL));
+
+		// THEN the section lists the matching openings alphabetically with links
+		const heading = testSubject.getByRole("heading", { name: TRANSPOSES_TO_HEADING });
+		const section = heading.parentElement;
+		if (section === null) throw new Error("Transposes to section missing.");
+		expect(within(section).getByText(TRANSPOSES_TO_BODY)).toBeInTheDocument();
+		const links = within(section).getAllByRole("link");
+		expect(links.map((link) => link.textContent)).toEqual([
+			E4_TRANSPOSITION_ALPHA_NAME,
+			E4_TRANSPOSITION_ZETA_NAME
+		]);
+		expect(links[0]).toHaveAttribute("href", `${OPENINGS_PATH}/${E4_TRANSPOSITION_ALPHA_ID}`);
+		expect(links[1]).toHaveAttribute("href", `${OPENINGS_PATH}/${E4_TRANSPOSITION_ZETA_ID}`);
+
+		// THEN the final Transpositions section is still shown
+		expect(testSubject.getByRole("heading", { name: TRANSPOSITIONS_HEADING })).toBeInTheDocument();
+		expect(testSubject.getByRole("link", { name: FINAL_TRANSPOSITION_NAME })).toHaveAttribute(
+			"href",
+			`${OPENINGS_PATH}/${FINAL_TRANSPOSITION_ID}`
+		);
+	});
+
+	it("renders plain step labels when step transposition data omits a ply", () => {
+		// GIVEN the step-transposition lookup returns no entries for the line
+		transpositionsOverride.result = [];
+		setReady([makeOpening()]);
+
+		// WHEN the detail page renders and the learner selects a step
+		const testSubject = renderDetail(DETAIL_ROUTE);
+		fireEvent.click(stepButton(testSubject, E4_STEP_LABEL));
+
+		// THEN every step stays plain and no Transposes to section appears
+		for (const label of [E4_STEP_LABEL, E5_STEP_LABEL, NF3_STEP_LABEL]) {
+			const button = stepButton(testSubject, label);
+			expect(button).not.toHaveAttribute("title");
+			expect(button.querySelector("svg")).toBeNull();
+		}
+		expect(testSubject.queryByRole("heading", { name: TRANSPOSES_TO_HEADING })).toBeNull();
 	});
 });
 

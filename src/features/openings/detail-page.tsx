@@ -1,4 +1,11 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, SearchX } from "lucide-react";
+import {
+	ArrowLeft,
+	ArrowLeftRight,
+	ChevronLeft,
+	ChevronRight,
+	RotateCcw,
+	SearchX
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { EmptyState } from "@/components/app/empty-state";
@@ -8,7 +15,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { buildOpeningSteps } from "@/lib/openings/context";
-import { ECO_VOLUME_LABELS, ecoVolume, findOpening, transpositions } from "@/lib/openings/dataset";
+import {
+	ECO_VOLUME_LABELS,
+	ecoVolume,
+	findOpening,
+	indexOpeningsByEpd,
+	lineTranspositions,
+	transpositions
+} from "@/lib/openings/dataset";
 import type { EcoVolume, Opening } from "@/lib/openings/types";
 import { cn } from "@/lib/utils";
 import { OpeningBoard } from "./board";
@@ -36,12 +50,18 @@ const STEP_BUTTON_CLASS =
 function OpeningLine({ opening, openings }: { opening: Opening; openings: readonly Opening[] }) {
 	const steps = useMemo(() => buildOpeningSteps(opening), [opening]);
 	const related = useMemo(() => transpositions(openings, opening), [openings, opening]);
+	const epdIndex = useMemo(() => indexOpeningsByEpd(openings), [openings]);
+	const stepMatches = useMemo(
+		() => lineTranspositions(steps, epdIndex, opening.id),
+		[steps, epdIndex, opening.id]
+	);
 	const volume = ecoVolume(opening.eco);
 	const [ply, setPly] = useState(0);
 
 	const lastStep = ply > 0 ? steps[ply - 1] : undefined;
 	const boardFen = lastStep ? lastStep.fenAfter : START_FEN;
 	const currentStepIndex = ply - 1;
+	const currentMatches = stepMatches[currentStepIndex] ?? [];
 
 	return (
 		<div className="flex flex-col gap-4 sm:gap-6">
@@ -131,14 +151,21 @@ function OpeningLine({ opening, openings }: { opening: Opening; openings: readon
 					>
 						{steps.map((step, index) => {
 							const active = index === currentStepIndex;
+							const matches = stepMatches[index] ?? [];
 							return (
 								<li key={step.index}>
 									<button
 										type="button"
 										onClick={() => setPly(index + 1)}
 										aria-current={active ? "step" : undefined}
+										title={
+											matches.length > 0
+												? `Transposes to ${matches.map((match) => match.name).join(", ")}`
+												: undefined
+										}
 										className={cn(
 											STEP_BUTTON_CLASS,
+											"gap-1",
 											active
 												? "border-primary bg-primary text-primary-foreground"
 												: "border-border bg-card hover:bg-muted"
@@ -146,6 +173,17 @@ function OpeningLine({ opening, openings }: { opening: Opening; openings: readon
 									>
 										{step.side === "white" ? `${step.moveNumber}. ` : ""}
 										{step.san}
+										{matches.length > 0 ? (
+											<>
+												<ArrowLeftRight
+													className="size-3.5 shrink-0"
+													aria-hidden
+												/>
+												<span className="sr-only">
+													{` transposes to ${matches.map((match) => match.name).join(", ")}`}
+												</span>
+											</>
+										) : null}
 									</button>
 								</li>
 							);
@@ -170,6 +208,27 @@ function OpeningLine({ opening, openings }: { opening: Opening; openings: readon
 							</p>
 						</CardContent>
 					</Card>
+
+					{currentMatches.length > 0 ? (
+						<div className="flex flex-col gap-2">
+							<h2 className="text-sm font-semibold tracking-tight">Transposes to</h2>
+							<p className="text-muted-foreground text-sm sm:text-xs">
+								This move reaches the final position of another opening.
+							</p>
+							<div className="flex flex-wrap gap-2">
+								{currentMatches.map((candidate) => (
+									<Button
+										key={candidate.id}
+										variant="outline"
+										asChild
+										className="h-11 text-sm sm:h-8 sm:text-xs"
+									>
+										<Link to={`/learn/openings/${candidate.id}`}>{candidate.name}</Link>
+									</Button>
+								))}
+							</div>
+						</div>
+					) : null}
 
 					{related.length > 0 ? (
 						<div className="flex flex-col gap-2">
