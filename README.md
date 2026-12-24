@@ -54,18 +54,24 @@ flowchart LR
 | Path                                           | Job                                                                                                                                                             |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/lib/chesscom/types.ts`                    | The wire shape of the API and the normalized `Game` the app uses.                                                                                               |
-| `src/lib/chesscom/client.ts`                   | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                                                         |
+| `src/lib/chesscom/client.ts`                   | HTTP only: proxy base path, retry with backoff on 429/5xx, 404 means "no such player".                                                                          |
 | `src/lib/chesscom/normalize.ts`                | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                                                      |
 | `src/lib/chesscom/sync.ts`                     | Walks the monthly archives, uses the cache when it is fresh, fetches misses newest first (≤3 in flight, 300 ms between starts, abort-aware), dedupes by `uuid`. |
 | `src/lib/chesscom/stats.ts`                    | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure.                                     |
 | `src/lib/lichess.ts`                           | Builds the analysis URL. This is the one piece with a trap in it.                                                                                               |
 | `src/lib/storage.ts`                           | `localStorage` cache: current month 10 minutes, past months 30 days.                                                                                            |
 | `src/lib/github.ts`                            | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.                                         |
-| `src/lib/learn/`                               | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                                                       |
+| `src/lib/learn/`                               | The Learn domain: lesson types, arrows, piece guide, validator, lessons (Basics and Strategies), progress and sounds.                                           |
+| `src/lib/learn/daily-puzzle.ts`                | Lichess daily puzzle: fetch, payload validation and full-solution replay with `chess.js`; solve record in `localStorage`.                                       |
+| `src/lib/learn/content/strategy-lessons.ts`    | Composes the 22 Strategies lessons (existing four, 5 endgames, 7 tactics, 6 extra motifs) from the sibling `strategy-*.ts` files, tagged `track: "strategies"`. |
 | `scripts/build-openings.ts`                    | Deterministic dataset build: downloads the pinned `a-e.tsv` files, replays each line with `chess.js` and emits the JSON and its credits.                        |
 | `public/openings/`                             | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                                       |
-| `src/lib/openings/`                            | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                                                     |
+| `src/lib/openings/`                            | Dataset loading, validation and filtering, EPD index and transposition lookups, first-move preview and move context. No SRS.                                    |
+| `src/lib/openings/recommend.ts`                | Pure matching of chess.com opening names to the dataset and ranking of weak openings to drill.                                                                  |
 | `src/features/openings/`                       | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                                                  |
+| `src/features/dashboard/openings-to-drill.tsx` | The dashboard "Openings to drill" card: loads the openings library and links up to three weak openings to the drill.                                            |
+| `src/features/learn/daily-puzzle.tsx`          | The daily puzzle player on `/learn`: loading, error and solved states, Start gate, drag and click/tap moves, auto-replies and the solve timer.                  |
+| `src/features/learn/lesson-carousel.tsx`       | The Learn lesson carousel: snap scrolling, active card emphasis, `scrollend` settle and prev/next buttons.                                                      |
 | `public/manifest.webmanifest`                  | PWA manifest: name, start URL, standalone display and theme colours.                                                                                            |
 | `public/icons/`                                | Install icons: 192 and 512 px, maskable 512 px and the Apple touch icon.                                                                                        |
 | `public/sw.js`                                 | Production service worker: precached shell, network-first caching with offline fallback and versioned cache cleanup.                                            |
@@ -73,10 +79,6 @@ flowchart LR
 | `src/features/<area>/`                         | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.                                   |
 | `src/components/ui/`                           | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                                                                  |
 | `src/components/app/top-bar.tsx`               | The shared header on every page: brand, Learn link and theme switch.                                                                                            |
-| `src/lib/openings/recommend.ts`                | Pure matching of chess.com opening names to the dataset and ranking of weak openings to drill.                                                                  |
-| `src/features/dashboard/openings-to-drill.tsx` | The dashboard "Openings to drill" card: loads the openings library and links up to three weak openings to the drill.                                            |
-| `src/lib/learn/daily-puzzle.ts`                | Lichess daily puzzle: fetch, payload validation and full-solution replay with `chess.js`; solve record in `localStorage`.                                       |
-| `src/features/learn/daily-puzzle.tsx`          | The daily puzzle player on `/learn`: loading, error and solved states, Start gate, drag and click/tap moves, auto-replies and the solve timer.                  |
 
 ### The Lichess hand-off
 
@@ -120,15 +122,15 @@ cache and stores same-origin GET responses in a second versioned cache. Both are
 a fresh response is served and stored, and the cache is the offline fallback. Every navigation
 request is answered with the cached shell, so routes the browser has visited open offline, and
 games already synced in `localStorage` keep the dashboard and history working without a
-connection. `/chesscom` requests and every cross-origin request (the GitHub star count, external
-links) bypass the worker, as do non-GET and range requests (caching partial audio content breaks
-playback). When the network fails and nothing is cached, the worker answers with a plain 503.
-Bumping `VERSION` in `public/sw.js` starts fresh caches; `activate` deletes any cache outside the
-current pair and the new worker claims open tabs.
+connection. `/chesscom` requests and every cross-origin request (the Lichess daily puzzle, the
+GitHub star count, external links) bypass the worker, as do non-GET and range requests (caching
+partial audio content breaks playback). When the network fails and nothing is cached, the worker
+answers with a plain 503. Bumping `VERSION` in `public/sw.js` starts fresh caches; `activate`
+deletes any cache outside the current pair and the new worker claims open tabs.
 
 ### The Learn section
 
-`/learn` puts the daily puzzle first, then the lessons.
+`/learn` puts the daily puzzle first, then the lessons in two carousels, Basics and Strategies.
 
 The daily puzzle (`src/features/learn/daily-puzzle.tsx`) fetches Lichess's daily puzzle from
 `https://lichess.org/api/puzzle/daily` — anonymous, no account and no token — through
@@ -148,15 +150,30 @@ fetching again.
 Lessons are data rendered by one generic interactive player. Each lesson is a typed `Lesson`
 (`src/lib/learn/types.ts`); its steps carry the position (`fen`), the `prompt`, the move `line`,
 optional `hints`, a `wrong` map of SAN move to explanation, the `success` text, and an optional
-`movesFrom` square for legal-move arrows. In `line`, learner moves sit at even indexes and
+`movesFrom` square for legal-move arrows. A step with an empty `line` is an explanation slide: it
+shows its prompt and key point with a Continue button and no step counter or progress bar.
+Exercise steps (non-empty `line`) carry the `Step X of N` counter and progress bar, where `N` is
+the lesson's exercise count and `X` is the number of exercise steps up to and including the
+current step, so explanation slides are skipped in the numbering and lesson cards show the
+exercise count, not the total step count. In `line`, learner moves sit at even indexes and
 opponent replies at odd indexes; the final learner move may be an array of accepted SAN
-alternatives. Two files hold the content:
+alternatives. A lesson also has an optional `track`, `"basics"` or `"strategies"`. Six content
+files hold the 33 lessons:
 
 - six piece lessons (king, queen, rook, bishop, knight, pawn), each tagged with its `piece`, in
   `src/lib/learn/content/piece-lessons.ts`;
 - five basics lessons (capturing, castling, en passant and promotion, check/checkmate and
-  stalemate, the back-rank mate) in `src/lib/learn/lessons.ts`, which aggregates everything for
-  `findLesson` and `lessonsForPiece`.
+  stalemate, the back-rank mate) in `src/lib/learn/lessons.ts`, which also aggregates everything
+  for `findLesson` and `lessonsForPiece`;
+- 22 Strategies lessons, each tagged `track: "strategies"`, composed in
+  `src/lib/learn/content/strategy-lessons.ts`:
+  - four foundations (fork, pin, skewer, discovered attack) in that same file;
+  - five endgames (opposition, king and queen mate, king and rook mate, ladder mate, promotion
+    race) in `src/lib/learn/content/strategy-endgames.ts`;
+  - seven tactics (deflection, decoy, removing the defender, overloading, zwischenzug, double
+    check, smothered mate) in `src/lib/learn/content/strategy-tactics.ts`;
+  - six extra motifs (interference, clearance sacrifice, X-ray, Greek gift, Anastasia's mate,
+    windmill) in `src/lib/learn/content/strategy-extras.ts`.
 
 `validateLessons` (`src/lib/learn/validate.ts`) is pure and runs against the shipped lessons in
 tests: unique ids, non-blank text, valid FENs, legal SAN for the line, alternatives only on the
@@ -172,13 +189,24 @@ selected square highlighted), and clicking a marked destination plays the move t
 validation, feedback, sound and auto-reply path. Clicking the same piece or a non-legal square
 deselects and Escape clears the selection; both mouse and touch work.
 
-`/learn` shows the lessons in a snap carousel whose hovered, focused or active card widens, each
-card previewing the first step on a non-interactive board. `/learn/pieces` is a mobile-first,
-single-screen carousel of the six pieces, built from `PIECE_GUIDE` (`src/lib/learn/pieces.ts`)
-and the white 3D Staunton images in `public/pieces/staunton`. The TopBar
-(`src/components/app/top-bar.tsx`) carries the Learn link on every page. Sounds are two bundled
-CC0 recordings in `public/sounds`, played through an `HTMLAudioElement` on moves and captures; the
-mute toggle persists under `blunderful:v1:learn:sound` (`src/lib/learn/sound.ts`).
+`/learn` shows Basics (carrying `id="basics"`, the anchor "Continue to lessons" points at) and
+Strategies in two carousels built by `src/features/learn/lesson-carousel.tsx`. The track scrolls
+with `snap-x snap-mandatory` and each card carries `snap-start snap-always`; every card is always
+a uniform square at a fixed size (300 px on mobile, 420 px from the `sm` breakpoint up). The
+hovered, focused or active card is emphasised only by a colour, border and shadow change, with no
+widening or width/height transition, and the full summary shows from `sm` up. Basics and
+Strategies cards preview a curated centred example position in ranks 1–4 with a burnt
+orange/brown hint-style arrow drawing its solution move, on a non-interactive board, and every
+card labels the lesson with its exercise count. Prev/next
+buttons step one card, a manual swipe settles onto the nearest card on `scrollend` (with a timer
+fallback), snapping is turned off during a programmatic scroll, and `prefers-reduced-motion` makes
+the scroll instant.
+`/learn/pieces` is a mobile-first, single-screen carousel of the six pieces, built from
+`PIECE_GUIDE` (`src/lib/learn/pieces.ts`) and the white 3D Staunton images in
+`public/pieces/staunton`. The TopBar (`src/components/app/top-bar.tsx`) carries the Learn link on
+every page. Sounds are two bundled CC0 recordings in `public/sounds`, played through an
+`HTMLAudioElement` on moves and captures; the mute toggle persists under
+`blunderful:v1:learn:sound` (`src/lib/learn/sound.ts`).
 
 ### The Openings section
 
@@ -230,7 +258,7 @@ React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui (Radix), Recharts, `chess
 types in one pass. There is no ESLint or Prettier config file; both live in `vite.config.ts`.
 
 The dashboard routes are lazy-loaded: Recharts is half a megabyte and has no business in front of
-the landing page. The Learn routes (`/learn`, `/learn/pieces`, `/learn/:lessonId`) are lazy too.
+the landing page. The Learn and openings routes are lazy too.
 
 ## Commands
 
@@ -272,10 +300,14 @@ directory. The build settings live in Cloudflare, not in the repo.
 - A new filter or column: `features/history/page.tsx`, the `Game` type already carries the data.
 - Sync behaviour (months, cache TTL, backoff, worker count and request spacing): `sync.ts` and
   `storage.ts`.
-- A new lesson: add a `Lesson` to `src/lib/learn/content/piece-lessons.ts` or
-  `src/lib/learn/lessons.ts`; the lesson tests run `validateLessons` over all of them.
+- A new lesson: add a `Lesson` to `src/lib/learn/content/piece-lessons.ts`,
+  `src/lib/learn/lessons.ts` (Basics) or a content file composed in
+  `src/lib/learn/content/strategy-lessons.ts` (`track: "strategies"`); add a preview example to
+  `PREVIEW_EXAMPLES` in `src/features/learn/lesson-preview.tsx` when the lesson needs a curated
+  card position, and the lesson tests run `validateLessons` over all of them.
 - Daily puzzle behaviour (payload validation, solve record, timer):
   `src/lib/learn/daily-puzzle.ts` and `src/features/learn/daily-puzzle.tsx`.
+- Lesson carousel layout, snapping and prev/next: `src/features/learn/lesson-carousel.tsx`.
 - A piece's guide text or value: `src/lib/learn/pieces.ts` (`PIECE_GUIDE`, `PIECE_VALUES`).
 - Board sounds or mute behaviour: `src/lib/learn/sound.ts` and `public/sounds`.
 - Offline behaviour or the cached shell: `public/sw.js` (bump `VERSION` when the strategy
@@ -333,8 +365,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   Lichess's payload carries no percentile or solve-time distribution and the app adds none. The
   solve record is keyed to the local calendar day and is a personal marker, not a Lichess account
   result.
-- Offline, the cached shell and assets (routes visited before) plus games already synced in
-  `localStorage` work; chess.com sync and the daily puzzle need the network.
+- Offline, only the cached shell and assets (so routes visited before) plus games already synced
+  in `localStorage` work. Chess.com sync and the daily puzzle need the network.
 - The openings dataset is about 1.2 MB, fetched the first time an openings route or the dashboard
   card loads. Opening names and PGNs are English, and explanations are generated move context and
   ECO volume descriptions, not curated prose.
@@ -346,8 +378,8 @@ directory. The build settings live in Cloudflare, not in the repo.
 
 ## Quality
 
-- **Unit tests**: 67 files, 922 tests, `vp test run --coverage` gated at **100% on statements,
-  branches, functions and lines** across 75 source files. The only exclusions are the vendored
+- **Unit tests**: 71 files, 1,097 tests, `vp test run --coverage` gated at **100% on statements,
+  branches, functions and lines** across 81 source files. The only exclusions are the vendored
   shadcn primitives, `main.tsx` and the test helpers.
 - **CI** (`.github/workflows/ci.yml`): on every pull request into `main` it runs the production
   audit, `vp check`, the coverage gate and the build. Nothing runs on a feature push or on

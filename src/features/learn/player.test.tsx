@@ -16,6 +16,9 @@ import { LessonPlayer } from "./player";
 const BOARD_TEST_ID = "board-probe";
 const AUTO_REPLY_DELAY_MS = 450;
 const CHIP_SETTLE_DELAY_MS = 150;
+const STEP_LABEL_PATTERN = /^Step \d+ of \d+$/;
+const HALF_PROGRESS_WIDTH = "50%";
+const FULL_PROGRESS_WIDTH = "100%";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const AFTER_E4_FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
@@ -74,7 +77,7 @@ const MUTE_LABEL = "Mute sounds";
 const UNMUTE_LABEL = "Unmute sounds";
 const KING_PIECE_LESSON_ID = "piece-king";
 const NEXT_KING_LESSON_ID = "piece-queen";
-const LAST_LESSON_ID = "back-rank-mate";
+const LAST_LESSON_ID = "strategy-windmill";
 const UNKNOWN_LESSON_ID = "unknown-lesson";
 const PAWN_PIECE: PieceKind = "pawn";
 const KING_PIECE: PieceKind = "king";
@@ -253,6 +256,10 @@ function stepRevealOf(container: HTMLElement): HTMLElement {
 	const reveal = board.closest<HTMLElement>(".reveal");
 	if (reveal === null) throw new Error("Step reveal wrapper missing.");
 	return reveal;
+}
+
+function stepProgressBar(container: HTMLElement): HTMLElement | null {
+	return container.querySelector<HTMLElement>('div[aria-hidden="true"] > div[style*="width"]');
 }
 
 interface FrameHarness {
@@ -572,10 +579,16 @@ describe("LessonPlayer header and shell", () => {
 	it("renders the empty state when the step index is past the lesson steps", async () => {
 		// GIVEN a two-slide lesson advanced to its second step
 		const user = userEvent.setup();
-		const fullLesson = makeLesson({ steps: [makeSlideStep(), makeSlideStep()] });
+		const fullLesson = makeLesson({
+			steps: [
+				makeSlideStep({ success: "First slide." }),
+				makeSlideStep({ success: "Second slide." })
+			]
+		});
 		const testSubject = renderPlayer(fullLesson);
 		await user.click(testSubject.getByRole("button", { name: CONTINUE_LABEL }));
-		expect(testSubject.getByText("Step 2 of 2")).toBeInTheDocument();
+		expect(testSubject.getByText("Second slide.")).toBeInTheDocument();
+		expect(testSubject.queryByText(STEP_LABEL_PATTERN)).toBeNull();
 
 		// WHEN the lesson is replaced by a shorter one
 		const shorterLesson = makeLesson({ steps: [makeSlideStep()] });
@@ -1153,11 +1166,13 @@ describe("LessonPlayer board and moves", () => {
 
 		// WHEN the learner advances and finishes the last step
 		await user.click(testSubject.getByRole("button", { name: NEXT_STEP_LABEL }));
-		expect(testSubject.getByText("Step 2 of 2")).toBeInTheDocument();
+		expect(testSubject.getByText("Slide point.")).toBeInTheDocument();
+		expect(testSubject.queryByText(STEP_LABEL_PATTERN)).toBeNull();
 		await user.click(testSubject.getByRole("button", { name: CONTINUE_LABEL }));
 
-		// THEN the lesson is marked complete
+		// THEN the lesson is marked complete and the completion panel shows
 		expect(markLessonCompleted).toHaveBeenCalledWith(lesson.id);
+		expect(testSubject.getByRole("heading", { name: LESSON_COMPLETE_HEADING })).toBeInTheDocument();
 	});
 
 	it("rejects a drop when the pending line entry has disappeared", () => {
@@ -1669,10 +1684,66 @@ describe("LessonPlayer hints and slides", () => {
 		// WHEN the learner continues
 		await user.click(testSubject.getByRole("button", { name: CONTINUE_LABEL }));
 
-		// THEN the next step renders
-		expect(testSubject.getByText("Step 2 of 2")).toBeInTheDocument();
+		// THEN the first exercise renders as Step 1 of the exercise count
+		expect(testSubject.getByText("Step 1 of 1")).toBeInTheDocument();
 		expect(testSubject.queryByText("Key point")).toBeNull();
 		expect(boardOptions().allowDragging).toBe(true);
+	});
+});
+
+describe("LessonPlayer exercise numbering", () => {
+	it("shows the counter and bar only on exercises, numbered against the exercise count", async () => {
+		// GIVEN a lesson with an intro slide, two exercises and slides between and after
+		const user = userEvent.setup();
+		const lesson = makeLesson({
+			steps: [
+				makeSlideStep({ success: "Intro." }),
+				makeStep({ success: "First exercise." }),
+				makeSlideStep({ success: "Middle." }),
+				makeStep({ success: "Second exercise." }),
+				makeSlideStep({ success: "Outro." })
+			]
+		});
+		const testSubject = renderPlayer(lesson);
+
+		// THEN the intro slide hides the counter and the progress bar
+		expect(testSubject.getByText("Intro.")).toBeInTheDocument();
+		expect(testSubject.queryByText(STEP_LABEL_PATTERN)).toBeNull();
+		expect(stepProgressBar(testSubject.container)).toBeNull();
+
+		// WHEN the learner continues to the first exercise
+		await user.click(testSubject.getByRole("button", { name: CONTINUE_LABEL }));
+
+		// THEN it is Step 1 of 2 and the bar is half full
+		expect(testSubject.getByText("Step 1 of 2")).toBeInTheDocument();
+		expect(stepProgressBar(testSubject.container)?.style.width).toBe(HALF_PROGRESS_WIDTH);
+
+		// WHEN the first exercise is solved and the learner advances to the middle slide
+		expect(playDrop("e2", "e4")).toBe(true);
+		await user.click(testSubject.getByRole("button", { name: NEXT_STEP_LABEL }));
+
+		// THEN the middle slide hides the counter and the progress bar again
+		expect(testSubject.getByText("Middle.")).toBeInTheDocument();
+		expect(testSubject.queryByText(STEP_LABEL_PATTERN)).toBeNull();
+		expect(stepProgressBar(testSubject.container)).toBeNull();
+
+		// WHEN the learner continues to the final exercise
+		await user.click(testSubject.getByRole("button", { name: CONTINUE_LABEL }));
+
+		// THEN it is Step 2 of 2 and the bar is full
+		expect(testSubject.getByText("Step 2 of 2")).toBeInTheDocument();
+		expect(stepProgressBar(testSubject.container)?.style.width).toBe(FULL_PROGRESS_WIDTH);
+
+		// WHEN the final exercise is solved and the learner advances to the final slide
+		expect(playDrop("e2", "e4")).toBe(true);
+		await user.click(testSubject.getByRole("button", { name: NEXT_STEP_LABEL }));
+
+		// THEN the final slide hides the counter and bar, and finishing shows completion
+		expect(testSubject.getByText("Outro.")).toBeInTheDocument();
+		expect(testSubject.queryByText(STEP_LABEL_PATTERN)).toBeNull();
+		expect(stepProgressBar(testSubject.container)).toBeNull();
+		await user.click(testSubject.getByRole("button", { name: CONTINUE_LABEL }));
+		expect(testSubject.getByRole("heading", { name: LESSON_COMPLETE_HEADING })).toBeInTheDocument();
 	});
 });
 

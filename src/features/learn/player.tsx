@@ -23,7 +23,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HINT_ARROW_COLOR, arrowForMove, arrowsFromPosition } from "@/lib/learn/arrows";
-import { LESSONS, lessonsForPiece } from "@/lib/learn/lessons";
+import {
+	LESSONS,
+	exerciseCount,
+	exerciseNumberAt,
+	isExerciseStep,
+	lessonsForPiece
+} from "@/lib/learn/lessons";
 import { PIECE_GUIDE } from "@/lib/learn/pieces";
 import { markLessonCompleted } from "@/lib/learn/progress";
 import { playMoveSound, readSoundMuted, setSoundMuted } from "@/lib/learn/sound";
@@ -40,7 +46,6 @@ const PROMOTIONS = ["q", "r", "b", "n"] as const;
 const GENERIC_WRONG_FEEDBACK = "That move does not solve this step. Try again.";
 const WHITE = "w";
 const BLACK = "b";
-const SLIDE_MOVE_COUNT = 0;
 const QUIET_ARROW_COLOR = "#3b82f6";
 const CAPTURE_ARROW_COLOR = "#ef4444";
 // Lichess-style click-to-move markers: dark translucent dot on empty squares,
@@ -189,7 +194,7 @@ function CompletionPanel({ lesson, nextLesson }: { lesson: Lesson; nextLesson?: 
 interface StepViewProps {
 	lessonId: string;
 	step: LessonStep;
-	stepNumber: number;
+	stepNumber: number | null;
 	stepCount: number;
 	isLastStep: boolean;
 	onAdvance: () => void;
@@ -205,7 +210,7 @@ function StepView({
 	onAdvance,
 	onFinish
 }: StepViewProps) {
-	const isSlide = step.line.length === SLIDE_MOVE_COUNT;
+	const isSlide = !isExerciseStep(step);
 	const [position, setPosition] = useState(step.fen);
 	const [lineIndex, setLineIndex] = useState(0);
 	const [solved, setSolved] = useState(false);
@@ -389,20 +394,22 @@ function StepView({
 			</div>
 
 			<div className="flex flex-col gap-4">
-				<div className="flex flex-col gap-1.5">
-					<p className="text-muted-foreground num text-xs sm:text-[11px]">
-						Step {stepNumber} of {stepCount}
-					</p>
-					<div
-						aria-hidden
-						className="bg-muted h-1.5 w-full overflow-hidden rounded-full sm:h-1"
-					>
+				{!isSlide && stepNumber !== null ? (
+					<div className="flex flex-col gap-1.5">
+						<p className="text-muted-foreground num text-xs sm:text-[11px]">
+							Step {stepNumber} of {stepCount}
+						</p>
 						<div
-							className="bg-primary h-full rounded-full transition-[width] duration-300"
-							style={{ width: `${(stepNumber / stepCount) * 100}%` }}
-						/>
+							aria-hidden
+							className="bg-muted h-1.5 w-full overflow-hidden rounded-full sm:h-1"
+						>
+							<div
+								className="bg-primary h-full rounded-full transition-[width] duration-300"
+								style={{ width: `${(stepNumber / stepCount) * 100}%` }}
+							/>
+						</div>
 					</div>
-				</div>
+				) : null}
 
 				<p className="text-[15px] leading-relaxed sm:text-sm">{step.prompt}</p>
 
@@ -738,8 +745,8 @@ export function LessonPlayer({ lesson }: { lesson: Lesson }) {
 						key={stepIndex}
 						lessonId={lesson.id}
 						step={step}
-						stepNumber={stepIndex + 1}
-						stepCount={lesson.steps.length}
+						stepNumber={exerciseNumberAt(lesson, stepIndex)}
+						stepCount={exerciseCount(lesson)}
 						isLastStep={stepIndex === lesson.steps.length - 1}
 						onAdvance={advance}
 						onFinish={finish}
