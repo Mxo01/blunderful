@@ -47,25 +47,25 @@ flowchart LR
 
 ### Layers
 
-| Path                             | Job                                                                                                                                      |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/chesscom/types.ts`      | The wire shape of the API and the normalized `Game` the app uses.                                                                        |
-| `src/lib/chesscom/client.ts`     | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                                  |
-| `src/lib/chesscom/normalize.ts`  | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                               |
-| `src/lib/chesscom/sync.ts`       | Walks the monthly archives, uses the cache when it is fresh, dedupes by `uuid`.                                                          |
-| `src/lib/chesscom/stats.ts`      | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure.              |
-| `src/lib/lichess.ts`             | Builds the analysis URL. This is the one piece with a trap in it.                                                                        |
-| `src/lib/storage.ts`             | `localStorage` cache: current month 10 minutes, past months 30 days.                                                                     |
-| `src/lib/github.ts`              | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.                  |
-| `src/lib/learn/`                 | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                                |
-| `scripts/build-openings.ts`      | Deterministic dataset build: downloads the pinned `a-e.tsv` files, replays each line with `chess.js` and emits the JSON and its credits. |
-| `public/openings/`               | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                |
-| `src/lib/openings/`              | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                              |
-| `src/features/openings/`         | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                           |
-| `src/app/`                       | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.                          |
-| `src/features/<area>/`           | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.            |
-| `src/components/ui/`             | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                                           |
-| `src/components/app/top-bar.tsx` | The shared header on every page: brand, Learn link and theme switch.                                                                     |
+| Path                             | Job                                                                                                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/chesscom/types.ts`      | The wire shape of the API and the normalized `Game` the app uses.                                                                                               |
+| `src/lib/chesscom/client.ts`     | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                                                         |
+| `src/lib/chesscom/normalize.ts`  | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                                                      |
+| `src/lib/chesscom/sync.ts`       | Walks the monthly archives, uses the cache when it is fresh, fetches misses newest first (≤3 in flight, 300 ms between starts, abort-aware), dedupes by `uuid`. |
+| `src/lib/chesscom/stats.ts`      | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure.                                     |
+| `src/lib/lichess.ts`             | Builds the analysis URL. This is the one piece with a trap in it.                                                                                               |
+| `src/lib/storage.ts`             | `localStorage` cache: current month 10 minutes, past months 30 days.                                                                                            |
+| `src/lib/github.ts`              | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.                                         |
+| `src/lib/learn/`                 | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                                                       |
+| `scripts/build-openings.ts`      | Deterministic dataset build: downloads the pinned `a-e.tsv` files, replays each line with `chess.js` and emits the JSON and its credits.                        |
+| `public/openings/`               | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                                       |
+| `src/lib/openings/`              | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                                                     |
+| `src/features/openings/`         | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                                                  |
+| `src/app/`                       | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.                                                 |
+| `src/features/<area>/`           | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.                                   |
+| `src/components/ui/`             | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                                                                  |
+| `src/components/app/top-bar.tsx` | The shared header on every page: brand, Learn link and theme switch.                                                                                            |
 
 ### The Lichess hand-off
 
@@ -199,7 +199,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   wire it in `features/dashboard/page.tsx`.
 - A new KPI: extend `Kpis` and `computeKpis`, then add a `KpiCard`.
 - A new filter or column: `features/history/page.tsx`, the `Game` type already carries the data.
-- Sync behaviour (months, cache TTL, backoff): `sync.ts` and `storage.ts`.
+- Sync behaviour (months, cache TTL, backoff, worker count and request spacing): `sync.ts` and
+  `storage.ts`.
 - A new lesson: add a `Lesson` to `src/lib/learn/content/piece-lessons.ts` or
   `src/lib/learn/lessons.ts`; the lesson tests run `validateLessons` over all of them.
 - A piece's guide text or value: `src/lib/learn/pieces.ts` (`PIECE_GUIDE`, `PIECE_VALUES`).
@@ -240,8 +241,9 @@ directory. The build settings live in Cloudflare, not in the repo.
 - The star count comes from the anonymous GitHub API, 60 requests an hour per IP, which is why it
   is cached for an hour.
 - Time pressure needs the `%clk` comments in the PGN. Games without them are simply excluded.
-- Twelve months is a lot of games for an active player: the first sync is serial and takes a
-  while, later visits read the cache.
+- Twelve months is a lot of games for an active player: the first sync fetches up to three months
+  at a time, with 300 ms between request starts, so it still takes a while; later visits read the
+  cache.
 - There is no engine in the app by design. Lichess runs it, better and for free. Learn has no
   engine either: answers are checked as legal SAN moves with `chess.js`.
 - Learn progress and the sound mute preference live in this browser's `localStorage` only.
