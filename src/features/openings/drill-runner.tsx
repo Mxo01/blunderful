@@ -11,7 +11,7 @@ import type {
 import { EmptyState } from "@/components/app/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { arrowForMove } from "@/lib/learn/arrows";
+import { HINT_ARROW_COLOR, arrowForMove } from "@/lib/learn/arrows";
 import { playMoveSound, readSoundMuted, setSoundMuted } from "@/lib/learn/sound";
 import {
 	buildOpeningSteps,
@@ -27,7 +27,6 @@ import { HintCallout } from "./callout";
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const AUTO_REPLY_DELAY_MS = 450;
 const PROMOTIONS = ["q", "r", "b", "n"] as const;
-const HINT_ARROW_COLOR = "#22c55e";
 const CORRECT_FEEDBACK = "Correct move.";
 const WRONG_FEEDBACK = "That is not the theory move. Try again.";
 const ILLEGAL_FEEDBACK = "That move is not legal. Try again.";
