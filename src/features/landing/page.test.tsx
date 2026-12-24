@@ -13,6 +13,23 @@ const CORS_HEADERS = {
 	"Access-Control-Allow-Methods": "GET"
 };
 
+const SECTION_HEADINGS = ["What you get", "How it works", "Learn", "What it does not do"];
+const LEARN_CARD_TITLES = [
+	"Basics and Strategies",
+	"The daily puzzle",
+	"Openings",
+	"Meet the pieces"
+];
+const LEARN_LINKS = [
+	{ name: "Start learning", href: "/learn" },
+	{ name: "Browse openings", href: "/learn/openings" },
+	{ name: "Meet the pieces", href: "/learn/pieces" }
+] as const;
+const DAILY_PUZZLE_EXCERPT = /A fresh Lichess puzzle every day/;
+const OPENINGS_EXCERPT = /Browse the openings by ECO volume/;
+const NO_TRACKING_BODY =
+	"No analytics, no cookies, no third-party scripts, no adverts. The only requests are the ones to chess.com, the star count from the public GitHub API, the daily puzzle from lichess.org/api/puzzle/daily when you open Learn, and the click you make to Lichess.";
+
 describe("LandingPage", () => {
 	beforeEach(() => {
 		// The closing CTA asks GitHub for the star count: answer it so the page
@@ -28,15 +45,25 @@ describe("LandingPage", () => {
 		const testSubject = renderWithProviders(<LandingPage />);
 
 		// WHEN it is read top to bottom
-		// THEN the hero, preview and all three explanation sections are present once
+		// THEN the hero, preview and all four explanation sections are present once
 		expect(testSubject.getByRole("heading", { level: 1 })).toHaveTextContent(/You lost again/);
 		expect(testSubject.getByText(/look at where/)).toBeInTheDocument();
 		expect(testSubject.getByText("The Immortal Game")).toBeInTheDocument();
 		expect(testSubject.getByText(/ply 0 \/ \d+/)).toBeInTheDocument();
 
-		expect(testSubject.getAllByRole("heading", { level: 2 })).toHaveLength(3);
-		for (const heading of ["What you get", "How it works", "What it does not do"]) {
+		expect(testSubject.getAllByRole("heading", { level: 2 })).toHaveLength(4);
+		for (const heading of SECTION_HEADINGS) {
 			expect(testSubject.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
+		}
+
+		// THEN the Learn section lists its four topics and links to the lesson routes
+		for (const card of LEARN_CARD_TITLES) {
+			expect(testSubject.getByRole("heading", { level: 3, name: card })).toBeInTheDocument();
+		}
+		expect(testSubject.getByText(DAILY_PUZZLE_EXCERPT)).toBeInTheDocument();
+		expect(testSubject.getByText(OPENINGS_EXCERPT)).toBeInTheDocument();
+		for (const link of LEARN_LINKS) {
+			expect(testSubject.getByRole("link", { name: link.name })).toHaveAttribute("href", link.href);
 		}
 
 		// THEN the hero promises are listed
@@ -60,6 +87,9 @@ describe("LandingPage", () => {
 		for (const refusal of ["No engine in here", "No account, no database", "No tracking"]) {
 			expect(testSubject.getByRole("heading", { level: 3, name: refusal })).toBeInTheDocument();
 		}
+
+		// THEN the No tracking card names the daily puzzle request alongside the other calls
+		expect(testSubject.getByText(NO_TRACKING_BODY)).toBeInTheDocument();
 
 		// THEN the footer carries the year and the external links
 		expect(testSubject.getByText(`© ${CURRENT_YEAR} Blunderful`)).toBeInTheDocument();
