@@ -22,7 +22,7 @@ import { Reveal } from "@/components/app/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { arrowForMove, arrowsFromPosition } from "@/lib/learn/arrows";
+import { HINT_ARROW_COLOR, arrowForMove, arrowsFromPosition } from "@/lib/learn/arrows";
 import { LESSONS, lessonsForPiece } from "@/lib/learn/lessons";
 import { PIECE_GUIDE } from "@/lib/learn/pieces";
 import { markLessonCompleted } from "@/lib/learn/progress";
@@ -43,7 +43,6 @@ const BLACK = "b";
 const SLIDE_MOVE_COUNT = 0;
 const QUIET_ARROW_COLOR = "#3b82f6";
 const CAPTURE_ARROW_COLOR = "#ef4444";
-const HINT_ARROW_COLOR = "#22c55e";
 // Lichess-style click-to-move markers: dark translucent dot on empty squares,
 // ring around capturable pieces; readable over both square colours and themes.
 const MOVE_MARKER_COLOR = "rgba(0, 0, 0, 0.3)";

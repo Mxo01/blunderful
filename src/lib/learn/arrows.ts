@@ -7,6 +7,9 @@ export interface MoveArrow {
 	capture: boolean;
 }
 
+// Burnt orange/brown stays readable on both themes and both square colours.
+export const HINT_ARROW_COLOR = "#c2410c";
+
 const SQUARE_PATTERN = /^[a-h][1-8]$/;
 // k/q are castling flags; castling moves two pieces and has its own lesson.
 const CASTLE_FLAG = /[kq]/;

@@ -139,7 +139,8 @@ tests: unique ids, non-blank text, valid FENs, legal SAN for the line, alternati
 final learner move, `wrong` keys that are legal at a learner position, and a `movesFrom` square
 holding a piece of the side to move with at least one arrow. `arrowsFromPosition`
 (`src/lib/learn/arrows.ts`) turns a square into arrows, skipping castling moves and flagging
-captures; the player draws quiet arrows blue, captures red and the hint arrow green. Completed
+captures; the player draws quiet arrows blue, captures red and the hint arrow burnt
+orange/brown (`#c2410c`), as does the openings drill hint. Completed
 lessons persist in `localStorage` under `blunderful:v1:learn` (`src/lib/learn/progress.ts`).
 Pieces move by drag and drop or by click/tap: clicking a movable piece selects it and marks its
 legal destinations Lichess-style (dots on empty squares, rings around capturable pieces, the
@@ -180,7 +181,7 @@ to", each opening the target at `/learn/openings/<id>`. 3,845 of the 3,865 datas
 through another opening's final `epd` at an intermediate ply; all 3,865 final `epd` values are
 distinct, so the older final-position "Transpositions" lookup (`transpositions`) is kept but
 finds no siblings in the current dataset. `/learn/openings/drill` is stateless practice: the
-learner plays White or Black, the opponent auto-replies, hints draw an arrow, moves work by
+learner plays White or Black, the opponent auto-replies, hints draw a burnt orange/brown arrow, moves work by
 click-to-move and drag, sounds play as in the lessons, and completion offers Next opening, Drill
 again or Browse. There is no spaced repetition and no `localStorage` tracking for openings.
 

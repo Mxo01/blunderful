@@ -41,7 +41,7 @@ const CAPTURE_PROMOTION_FEN = "3r3k/4P3/8/8/8/8/8/7K w - - 0 1";
 
 const QUIET_ARROW_COLOR = "#3b82f6";
 const CAPTURE_ARROW_COLOR = "#ef4444";
-const HINT_ARROW_COLOR = "#22c55e";
+const HINT_ARROW_COLOR = "#c2410c";
 const MOVE_MARKER_COLOR = "rgba(0, 0, 0, 0.3)";
 const SELECTED_SQUARE_STYLE: CSSProperties = {
 	backgroundColor: "var(--board-highlight)"
