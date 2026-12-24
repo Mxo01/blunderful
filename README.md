@@ -47,25 +47,27 @@ flowchart LR
 
 ### Layers
 
-| Path                             | Job                                                                                                                                      |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/chesscom/types.ts`      | The wire shape of the API and the normalized `Game` the app uses.                                                                        |
-| `src/lib/chesscom/client.ts`     | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                                  |
-| `src/lib/chesscom/normalize.ts`  | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                               |
-| `src/lib/chesscom/sync.ts`       | Walks the monthly archives, uses the cache when it is fresh, dedupes by `uuid`.                                                          |
-| `src/lib/chesscom/stats.ts`      | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure.              |
-| `src/lib/lichess.ts`             | Builds the analysis URL. This is the one piece with a trap in it.                                                                        |
-| `src/lib/storage.ts`             | `localStorage` cache: current month 10 minutes, past months 30 days.                                                                     |
-| `src/lib/github.ts`              | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.                  |
-| `src/lib/learn/`                 | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                                |
-| `scripts/build-openings.ts`      | Deterministic dataset build: downloads the pinned `a-e.tsv` files, replays each line with `chess.js` and emits the JSON and its credits. |
-| `public/openings/`               | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                |
-| `src/lib/openings/`              | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                              |
-| `src/features/openings/`         | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                           |
-| `src/app/`                       | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.                          |
-| `src/features/<area>/`           | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.            |
-| `src/components/ui/`             | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                                           |
-| `src/components/app/top-bar.tsx` | The shared header on every page: brand, Learn link and theme switch.                                                                     |
+| Path                                           | Job                                                                                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/chesscom/types.ts`                    | The wire shape of the API and the normalized `Game` the app uses.                                                                        |
+| `src/lib/chesscom/client.ts`                   | HTTP only: proxy base path, serial requests, retry with backoff on 429/5xx, 404 means "no such player".                                  |
+| `src/lib/chesscom/normalize.ts`                | Raw game → `Game`: colour, outcome, opening, SAN moves, and seconds-per-move from the `%clk` PGN comments.                               |
+| `src/lib/chesscom/sync.ts`                     | Walks the monthly archives, uses the cache when it is fresh, dedupes by `uuid`.                                                          |
+| `src/lib/chesscom/stats.ts`                    | Pure functions: KPIs, rating series, openings, opponent buckets, weekday/hour, accuracy, cumulative balance, time pressure.              |
+| `src/lib/lichess.ts`                           | Builds the analysis URL. This is the one piece with a trap in it.                                                                        |
+| `src/lib/storage.ts`                           | `localStorage` cache: current month 10 minutes, past months 30 days.                                                                     |
+| `src/lib/github.ts`                            | The star count: one anonymous call to the public GitHub API, cached an hour in `localStorage`, `null` when unavailable.                  |
+| `src/lib/learn/`                               | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                                |
+| `scripts/build-openings.ts`                    | Deterministic dataset build: downloads the pinned `a-e.tsv` files, replays each line with `chess.js` and emits the JSON and its credits. |
+| `public/openings/`                             | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                |
+| `src/lib/openings/`                            | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                              |
+| `src/lib/openings/recommend.ts`                | Pure matching of chess.com opening names to the dataset and ranking of weak openings to drill.                                           |
+| `src/features/openings/`                       | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                           |
+| `src/features/dashboard/openings-to-drill.tsx` | The dashboard "Openings to drill" card: loads the openings library and links up to three weak openings to the drill.                     |
+| `src/app/`                                     | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.                          |
+| `src/features/<area>/`                         | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.            |
+| `src/components/ui/`                           | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                                           |
+| `src/components/app/top-bar.tsx`               | The shared header on every page: brand, Learn link and theme switch.                                                                     |
 
 ### The Lichess hand-off
 
@@ -139,8 +141,9 @@ Openings come from `lichess-org/chess-openings` (CC0 1.0, pinned commit
 `vpx scripts/build-openings.ts`, downloads the five `a-e.tsv` volumes and emits the compact
 local `public/openings/openings.json` (3,865 openings, each with `eco`, `name`, `pgn`, plus
 `uci` and `epd` replayed and computed with `chess.js`) and `public/openings/CREDITS.md`. The
-JSON is loaded lazily by a local fetch of `/openings/openings.json` only on the openings
-routes: it is never in the main bundle and the app never goes online for it at runtime.
+JSON is loaded lazily by a local fetch of `/openings/openings.json` on the openings routes and
+the dashboard card only: it is never in the main bundle and the app never goes online for it at
+runtime.
 
 `/learn/openings`, reachable from the Openings button on `/learn`, offers search, ECO volume
 filter chips labelled by volume name, and family grouping by the name before the first colon.
@@ -153,6 +156,19 @@ opening". `/learn/openings/drill` is stateless practice: the learner plays White
 the opponent auto-replies, hints draw an arrow, moves work by click-to-move and drag, sounds
 play as in the lessons, and completion offers Next opening, Drill again or Browse. There is no
 spaced repetition and no `localStorage` tracking for openings.
+
+The dashboard carries an "Openings to drill" card
+(`src/features/dashboard/openings-to-drill.tsx`) backed by the pure matcher and ranking in
+`src/lib/openings/recommend.ts`. It loads the same dataset lazily once at least 20 games are
+synced, matches each game's chess.com opening name (the ECOUrl slug, turned into words by
+`normalize.ts`) to a dataset opening by token prefix — case-insensitive, accents and apostrophes
+stripped, `defence` normalised to `defense` — and never guesses an unmatched name. An opening
+needs at least 3 matched games to qualify, and only openings scoring below even (win 100, draw
+50, loss 0) are suggested. Suggestions rank by need — games × percentage points dropped below an
+even score — then by game count, and the card lists up to three, each showing its score and game
+count and linking to `/learn/openings/drill?opening=<id>`, where the drill route opens that
+opening. The card says so honestly when there are too few games, no name matched the library, or
+nothing is weak; loading and load failure (with Try again) have their own states.
 
 ## Stack
 
@@ -213,6 +229,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   `src/features/openings/browse-page.tsx`.
 - Change drill behaviour (auto-reply delay, hints, wrong-move feedback):
   `src/features/openings/drill-runner.tsx`; the drill keeps no stored state to migrate.
+- Drill recommendation thresholds, matching and ranking: `src/lib/openings/recommend.ts`; the
+  card is `src/features/dashboard/openings-to-drill.tsx`.
 
 ## Credits
 
@@ -246,7 +264,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   engine either: answers are checked as legal SAN moves with `chess.js`.
 - Learn progress and the sound mute preference live in this browser's `localStorage` only.
   Lessons, sounds and 3D pieces are bundled locally, so Learn makes no network calls.
-- The openings dataset is about 1.2 MB, fetched the first time an openings route loads.
+- The openings dataset is about 1.2 MB, fetched the first time an openings route or the dashboard
+  card loads.
   Opening names and PGNs are English, and explanations are generated move context and ECO
   volume descriptions, not curated prose.
 - Transposition links rely on a shared `epd`, and the dataset currently contains no

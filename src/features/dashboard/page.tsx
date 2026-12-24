@@ -17,6 +17,7 @@ import { ChartCard } from "@/components/app/chart-card";
 import { TIME_CLASS_ICON } from "@/components/app/time-class-icon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LastGames } from "./last-games";
+import { OpeningsToDrill } from "./openings-to-drill";
 import { EmptyState } from "@/components/app/empty-state";
 import { KpiCard } from "@/components/app/kpi-card";
 import { Button } from "@/components/ui/button";
@@ -237,6 +238,11 @@ export function OverviewPage() {
 					</ChartCard>
 				) : null}
 				<InsightsCard items={insights} />
+
+				<OpeningsToDrill
+					games={games}
+					className="md:col-span-2"
+				/>
 
 				<ChartCard
 					className="md:col-span-2"
