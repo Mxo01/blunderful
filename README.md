@@ -14,7 +14,8 @@ No account, no backend, no paywall.
 
 A static single-page app with one very small moving part: a proxy. The browser reads the public
 chess.com API through it, caches the raw monthly archives in `localStorage`, and computes every
-number on the client. There is no database and no user account.
+number on the client. There is no database and no user account. A service worker and manifest make
+the installed app work offline after a first visit.
 
 ### Why there is a proxy
 
@@ -43,6 +44,7 @@ flowchart LR
   TB[TopBar Learn link] --> LN["/learn · /learn/pieces"]
   LN --> LP["/learn/:lessonId lessons"]
   LP --> LS[(localStorage: progress + mute)]
+  SW[public/sw.js] -->|network-first + cache| C[(Cache Storage)]
 ```
 
 ### Layers
@@ -62,6 +64,9 @@ flowchart LR
 | `public/openings/`               | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                                       |
 | `src/lib/openings/`              | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                                                     |
 | `src/features/openings/`         | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                                                  |
+| `public/manifest.webmanifest`    | PWA manifest: name, start URL, standalone display and theme colours.                                                                                            |
+| `public/icons/`                  | Install icons: 192 and 512 px, maskable 512 px and the Apple touch icon.                                                                                        |
+| `public/sw.js`                   | Production service worker: precached shell, network-first caching with offline fallback and versioned cache cleanup.                                            |
 | `src/app/`                       | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.                                                 |
 | `src/features/<area>/`           | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.                                   |
 | `src/components/ui/`             | Vendored shadcn primitives. `src/components/app/` holds shared app components.                                                                                  |
@@ -95,6 +100,25 @@ this cannot.
 The closing block is where the app points outward: the star count, a bug report on the GitHub issue
 form, Reddit and X share intents, a Lichess donation and Buy Me a Coffee. All of them are plain
 links, so nothing fires unless you click.
+
+### Offline: manifest and service worker
+
+`public/manifest.webmanifest` gives the app a standalone install (name, start URL, theme colours)
+and `public/icons/` holds the 192 and 512 px icons, the maskable 512 px icon and the Apple touch
+icon; `index.html` links the manifest and the touch icon and sets the theme colour. `src/main.tsx`
+registers `public/sw.js` only in a production build (`import.meta.env.PROD`), on `load`, with
+`updateViaCache: "none"`; the dev server never runs a service worker.
+
+The worker precaches the shell (`/index.html`, the manifest, favicon and icons) into a versioned
+cache and stores same-origin GET responses in a second versioned cache. Both are network-first:
+a fresh response is served and stored, and the cache is the offline fallback. Every navigation
+request is answered with the cached shell, so routes the browser has visited open offline, and
+games already synced in `localStorage` keep the dashboard and history working without a
+connection. `/chesscom` requests and every cross-origin request (the GitHub star count, external
+links) bypass the worker, as do non-GET and range requests (caching partial audio content breaks
+playback). When the network fails and nothing is cached, the worker answers with a plain 503.
+Bumping `VERSION` in `public/sw.js` starts fresh caches; `activate` deletes any cache outside the
+current pair and the new worker claims open tabs.
 
 ### The Learn section
 
@@ -188,6 +212,9 @@ own preview deployment. Nothing to run by hand.
   instead of a 404.
 - `functions/chesscom/[[path]].ts` answers at `/chesscom/*` on the same origin, so in production
   there is no CORS at all. The Vite dev proxy does the same job locally.
+- `public/sw.js`, `public/manifest.webmanifest` and `public/icons/` are copied to the output as-is
+  and served from the site root (`/sw.js`), so the service worker needs no Pages configuration; it
+  registers only in production builds.
 
 The repository deliberately has no `wrangler.toml`: when the file exists, Pages reads the build
 settings from it, finds no build command, skips the build and then fails on the missing output
@@ -205,6 +232,9 @@ directory. The build settings live in Cloudflare, not in the repo.
   `src/lib/learn/lessons.ts`; the lesson tests run `validateLessons` over all of them.
 - A piece's guide text or value: `src/lib/learn/pieces.ts` (`PIECE_GUIDE`, `PIECE_VALUES`).
 - Board sounds or mute behaviour: `src/lib/learn/sound.ts` and `public/sounds`.
+- Offline behaviour or the cached shell: `public/sw.js` (bump `VERSION` when the strategy
+  changes), `public/manifest.webmanifest`, `public/icons/`; registration lives in
+  `src/main.tsx`.
 - Regenerate the openings dataset: run `vpx scripts/build-openings.ts`; the output is
   deterministic and rewrites `public/openings/openings.json` and `public/openings/CREDITS.md`.
 - Add a field to the openings JSON or change its structure: `scripts/build-openings.ts`,
@@ -248,6 +278,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   engine either: answers are checked as legal SAN moves with `chess.js`.
 - Learn progress and the sound mute preference live in this browser's `localStorage` only.
   Lessons, sounds and 3D pieces are bundled locally, so Learn makes no network calls.
+- Offline, only the cached shell and assets (so routes visited before) plus games already synced
+  in `localStorage` work. Chess.com sync needs the network.
 - The openings dataset is about 1.2 MB, fetched the first time an openings route loads.
   Opening names and PGNs are English, and explanations are generated move context and ECO
   volume descriptions, not curated prose.

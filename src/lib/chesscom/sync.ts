@@ -1,7 +1,7 @@
-import { currentMonthKey, fetchArchives, fetchMonth } from "./client";
+import { ChessComError, currentMonthKey, fetchArchives, fetchMonth } from "./client";
 import { toGames } from "./normalize";
 import type { Game, RawGame } from "./types";
-import { readCachedGames, writeCachedGames } from "@/lib/storage";
+import { readAllCachedGames, readCachedGames, writeCachedGames } from "@/lib/storage";
 
 const REQUEST_GAP_MS = 300;
 const MAX_CONCURRENT_REQUESTS = 3;
@@ -99,10 +99,28 @@ function buildResult(
 	return { games: toGames(unique, username), fromCache, fromNetwork };
 }
 
+function isAbort(error: unknown, signal?: AbortSignal) {
+	return signal?.aborted === true || (error instanceof Error && error.name === "AbortError");
+}
+
 export async function syncGames(username: string, options: SyncOptions = {}): Promise<SyncResult> {
 	const { months = DEFAULT_MONTHS, force = false, onProgress, signal } = options;
 
-	const months_ = await fetchArchives(username, signal);
+	let months_: string[];
+	try {
+		months_ = await fetchArchives(username, signal);
+	} catch (error) {
+		if (error instanceof ChessComError || isAbort(error, signal)) throw error;
+		// Offline: the archive list is unavailable, so serve the cached history for this player.
+		const cached = readAllCachedGames(username).slice(-months);
+		if (cached.length === 0) throw error;
+		return buildResult(
+			cached.flatMap((entry) => entry.games),
+			username,
+			cached.length,
+			0
+		);
+	}
 	if (signal?.aborted) throw signal.reason;
 	const selected = months_.slice(-months);
 	const current = currentMonthKey();
