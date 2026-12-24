@@ -6,9 +6,13 @@ import {
 	ecoVolume,
 	filterOpenings,
 	findOpening,
+	indexOpeningsByEpd,
+	lineTranspositions,
+	openingsByEpd,
 	parsePgnMoves,
 	transpositions
 } from "./dataset";
+import type { EpdStep } from "./dataset";
 import type { EcoVolume, Opening, OpeningsDataset } from "./types";
 
 const HTTP_OK = 200;
@@ -432,5 +436,120 @@ describe("transpositions", () => {
 
 		// THEN
 		expect(result).toEqual([]);
+	});
+});
+
+describe("indexOpeningsByEpd", () => {
+	const SHARED_EPD = "shared-epd";
+	const OTHER_EPD = "other-epd";
+	const FIRST = makeOpening({ id: "first", name: "First line", epd: SHARED_EPD });
+	const SECOND = makeOpening({ id: "second", name: "Second line", epd: SHARED_EPD });
+	const OTHER = makeOpening({ id: "other", name: "Other line", epd: OTHER_EPD });
+
+	it("groups openings by epd in input order", () => {
+		// GIVEN a library with two openings sharing one epd and one other
+		const testSubject = indexOpeningsByEpd;
+
+		// WHEN the library is indexed
+		const result = testSubject([FIRST, OTHER, SECOND]);
+
+		// THEN each epd maps to its openings in the original order
+		expect(result.get(SHARED_EPD)).toEqual([FIRST, SECOND]);
+		expect(result.get(OTHER_EPD)).toEqual([OTHER]);
+		expect(result.size).toBe(2);
+	});
+
+	it("returns an empty index for an empty library", () => {
+		// GIVEN no openings
+		const testSubject = indexOpeningsByEpd;
+
+		// WHEN the empty library is indexed
+		const result = testSubject([]);
+
+		// THEN the index has no entries
+		expect(result.size).toBe(0);
+	});
+});
+
+describe("openingsByEpd", () => {
+	const SHARED_EPD = "shared-epd";
+	const MISSING_EPD = "missing-epd";
+	const REFERENCE = makeOpening({ id: "reference", name: "Reference line", epd: SHARED_EPD });
+	const ZETA = makeOpening({ id: "zeta", name: "Zeta line", epd: SHARED_EPD });
+	const ALPHA = makeOpening({ id: "alpha", name: "Alpha line", epd: SHARED_EPD });
+	const INDEX = indexOpeningsByEpd([REFERENCE, ZETA, ALPHA]);
+
+	it("returns every opening at an epd sorted by name", () => {
+		// GIVEN an index with three openings sharing one epd
+		const testSubject = openingsByEpd;
+
+		// WHEN the shared epd is looked up without an exclusion
+		const result = testSubject(INDEX, SHARED_EPD);
+
+		// THEN every matching opening comes back sorted by name
+		expect(result.map((opening) => opening.id)).toEqual([ALPHA.id, REFERENCE.id, ZETA.id]);
+	});
+
+	it("excludes the given opening id and sorts the rest", () => {
+		// GIVEN an index with three openings sharing one epd
+		const testSubject = openingsByEpd;
+
+		// WHEN the shared epd is looked up excluding the reference opening
+		const result = testSubject(INDEX, SHARED_EPD, REFERENCE.id);
+
+		// THEN the excluded opening is omitted and the rest stay sorted
+		expect(result.map((opening) => opening.id)).toEqual([ALPHA.id, ZETA.id]);
+	});
+
+	it("returns an empty list when the epd is not indexed", () => {
+		// GIVEN an index that lacks the requested epd
+		const testSubject = openingsByEpd;
+
+		// WHEN the missing epd is looked up
+		const result = testSubject(INDEX, MISSING_EPD);
+
+		// THEN no openings are returned
+		expect(result).toEqual([]);
+	});
+});
+
+describe("lineTranspositions", () => {
+	const SHARED_EPD = "shared-epd";
+	const OTHER_EPD = "other-epd";
+	const MISSING_EPD = "missing-epd";
+	const REFERENCE = makeOpening({ id: "reference", name: "Reference line", epd: SHARED_EPD });
+	const ALPHA = makeOpening({ id: "alpha", name: "Alpha line", epd: SHARED_EPD });
+	const OTHER = makeOpening({ id: "other", name: "Other line", epd: OTHER_EPD });
+	const INDEX = indexOpeningsByEpd([REFERENCE, ALPHA, OTHER]);
+	const STEPS: readonly EpdStep[] = [
+		{ epdAfter: SHARED_EPD },
+		{ epdAfter: OTHER_EPD },
+		{ epdAfter: MISSING_EPD }
+	];
+
+	it("returns an empty list for an opening line without steps", () => {
+		// GIVEN a line with no plies
+		const testSubject = lineTranspositions;
+
+		// WHEN the empty step list is mapped
+		const result = testSubject([], INDEX, REFERENCE.id);
+
+		// THEN no per-step matches are returned
+		expect(result).toEqual([]);
+	});
+
+	it("maps every step to its sorted matches excluding the opening itself", () => {
+		// GIVEN steps reaching a shared epd, another epd and an unknown epd
+		const testSubject = lineTranspositions;
+
+		// WHEN each step is matched against the index
+		const result = testSubject(STEPS, INDEX, REFERENCE.id);
+
+		// THEN each step gets its sorted other openings or an empty list
+		expect(result.map((matches) => matches.map((opening) => opening.id))).toEqual([
+			[ALPHA.id],
+			[OTHER.id],
+			[]
+		]);
 	});
 });

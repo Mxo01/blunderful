@@ -92,8 +92,38 @@ export function findOpening(openings: readonly Opening[], id: string): Opening |
 	return openings.find((opening) => opening.id === id);
 }
 
-export function transpositions(openings: readonly Opening[], opening: Opening): Opening[] {
-	return openings
-		.filter((candidate) => candidate.epd === opening.epd && candidate.id !== opening.id)
+export type EpdIndex = ReadonlyMap<string, readonly Opening[]>;
+
+export interface EpdStep {
+	epdAfter: string;
+}
+
+export function indexOpeningsByEpd(openings: readonly Opening[]): EpdIndex {
+	const index = new Map<string, Opening[]>();
+	for (const opening of openings) {
+		const bucket = index.get(opening.epd);
+		if (bucket) bucket.push(opening);
+		else index.set(opening.epd, [opening]);
+	}
+	return index;
+}
+
+export function openingsByEpd(index: EpdIndex, epd: string, excludeId?: string): Opening[] {
+	const matches = index.get(epd);
+	if (matches === undefined) return [];
+	return matches
+		.filter((candidate) => candidate.id !== excludeId)
 		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function lineTranspositions(
+	steps: readonly EpdStep[],
+	index: EpdIndex,
+	excludeId: string
+): Opening[][] {
+	return steps.map((step) => openingsByEpd(index, step.epdAfter, excludeId));
+}
+
+export function transpositions(openings: readonly Opening[], opening: Opening): Opening[] {
+	return openingsByEpd(indexOpeningsByEpd(openings), opening.epd, opening.id);
 }

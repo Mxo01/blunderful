@@ -60,7 +60,7 @@ flowchart LR
 | `src/lib/learn/`                 | The Learn domain: lesson types, arrows, piece guide, validator, lessons and content, progress and sounds.                                |
 | `scripts/build-openings.ts`      | Deterministic dataset build: downloads the pinned `a-e.tsv` files, replays each line with `chess.js` and emits the JSON and its credits. |
 | `public/openings/`               | Generated openings JSON (compact, loaded on demand) and its `CREDITS.md`.                                                                |
-| `src/lib/openings/`              | Dataset loading, validation and filtering, EPD transpositions, first-move preview and move context. No SRS.                              |
+| `src/lib/openings/`              | Dataset loading, validation and filtering, EPD index and transposition lookups, first-move preview and move context. No SRS.             |
 | `src/features/openings/`         | Browse, opening detail, stateless drill, mini board preview, hint callout and shared loading and error states.                           |
 | `src/app/`                       | Router, shell, and `useGamesSync`, the single owner of sync state, shared with pages through the router outlet.                          |
 | `src/features/<area>/`           | One folder per surface: `landing`, `dashboard`, `history`, `learn`, `openings`. A feature never imports from another feature.            |
@@ -148,11 +148,17 @@ Curated full-bleed cards preview the position after the opening's first move (`f
 with a static mini board, and results load 36 per batch through an `IntersectionObserver` (no
 Show more button; without the observer all results load at once).
 `/learn/openings/:openingId` steps through the main line on the board with generated move
-context for each ply, links transpositions that share an `epd`, and offers "Drill this
-opening". `/learn/openings/drill` is stateless practice: the learner plays White or Black,
-the opponent auto-replies, hints draw an arrow, moves work by click-to-move and drag, sounds
-play as in the lessons, and completion offers Next opening, Drill again or Browse. There is no
-spaced repetition and no `localStorage` tracking for openings.
+context for each ply and offers "Drill this opening". Transpositions show up along the line: the
+detail page indexes the dataset by final `epd` (`indexOpeningsByEpd`) and checks every step's
+resulting position (`lineTranspositions`) against it. A move that reaches another opening's final
+position is flagged in the move list, and selecting that ply lists the targets under "Transposes
+to", each opening the target at `/learn/openings/<id>`. 3,845 of the 3,865 dataset openings pass
+through another opening's final `epd` at an intermediate ply; all 3,865 final `epd` values are
+distinct, so the older final-position "Transpositions" lookup (`transpositions`) is kept but
+finds no siblings in the current dataset. `/learn/openings/drill` is stateless practice: the
+learner plays White or Black, the opponent auto-replies, hints draw an arrow, moves work by
+click-to-move and drag, sounds play as in the lessons, and completion offers Next opening, Drill
+again or Browse. There is no spaced repetition and no `localStorage` tracking for openings.
 
 ## Stack
 
@@ -213,6 +219,8 @@ directory. The build settings live in Cloudflare, not in the repo.
   `src/features/openings/browse-page.tsx`.
 - Change drill behaviour (auto-reply delay, hints, wrong-move feedback):
   `src/features/openings/drill-runner.tsx`; the drill keeps no stored state to migrate.
+- Along-line transposition flags and links: `indexOpeningsByEpd` and `lineTranspositions` in
+  `src/lib/openings/dataset.ts`, rendered by `src/features/openings/detail-page.tsx`.
 
 ## Credits
 
@@ -249,8 +257,11 @@ directory. The build settings live in Cloudflare, not in the repo.
 - The openings dataset is about 1.2 MB, fetched the first time an openings route loads.
   Opening names and PGNs are English, and explanations are generated move context and ECO
   volume descriptions, not curated prose.
-- Transposition links rely on a shared `epd`, and the dataset currently contains no
-  transpositions. The openings drill is stateless: no spaced repetition, no stored progress.
+- Transposition links rely on a shared four-field `epd` (with the en passant square kept only
+  when a legal en passant capture exists). All 3,865 final `epd` values are distinct, so the
+  final-position lookup finds nothing to show; the along-line check is what works: 3,845 of the
+  3,865 dataset openings pass through another opening's final `epd` at an intermediate ply. The
+  openings drill is stateless: no spaced repetition, no stored progress.
 
 ## Quality
 
