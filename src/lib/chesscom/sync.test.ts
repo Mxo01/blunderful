@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { RawGame } from "./types";
 import { server } from "@/test/server";
 import * as clientModule from "./client";
-import { currentMonthKey } from "./client";
+import { ChessComError, currentMonthKey } from "./client";
 import { readCachedGames, writeCachedGames } from "@/lib/storage";
 import { syncGames, type SyncProgress } from "./sync";
 
@@ -450,6 +450,110 @@ describe("syncGames request scheduling", () => {
 		expect(progress).toEqual([{ done: 1, total: 2, month: validMonth }]);
 		expect(result.fromNetwork).toBe(2);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+describe("syncGames offline fallback", () => {
+	it("serves the newest cached months ignoring ttl and deduplicates them", async () => {
+		// GIVEN
+		useFakeClock();
+		const shared = rawGame("shared");
+		vi.setSystemTime(new Date("2020-01-01T00:00:00Z"));
+		writeCachedGames(USERNAME, monthKey(-2), [rawGame("april")]);
+		writeCachedGames(USERNAME, monthKey(-1), [shared, rawGame("may")]);
+		writeCachedGames(USERNAME, FAKE_MONTH, [shared, rawGame("june")]);
+		vi.setSystemTime(FAKE_NOW);
+		const networkError = new TypeError("Failed to fetch");
+		vi.spyOn(clientModule, "fetchArchives").mockRejectedValue(networkError);
+		const fetchMonthSpy = vi.spyOn(clientModule, "fetchMonth");
+		const testSubject = syncGames;
+
+		// WHEN
+		const result = await testSubject(USERNAME, { months: 2 });
+
+		// THEN
+		expect(result.fromCache).toBe(2);
+		expect(result.fromNetwork).toBe(0);
+		expect(result.games.map((game) => game.id).sort()).toEqual(["june", "may", "shared"]);
+		expect(fetchMonthSpy).not.toHaveBeenCalled();
+	});
+
+	it("rethrows the original error when nothing is cached", async () => {
+		// GIVEN
+		useFakeClock();
+		const networkError = new TypeError("Failed to fetch");
+		vi.spyOn(clientModule, "fetchArchives").mockRejectedValue(networkError);
+		const testSubject = syncGames;
+
+		// WHEN
+		const attempt = testSubject(USERNAME);
+
+		// THEN
+		await expect(attempt).rejects.toBe(networkError);
+	});
+
+	it("falls back to cache when the archives call rejects a non-error value", async () => {
+		// GIVEN
+		useFakeClock();
+		writeCachedGames(USERNAME, FAKE_MONTH, [rawGame("cached")]);
+		vi.spyOn(clientModule, "fetchArchives").mockRejectedValue("offline");
+		const testSubject = syncGames;
+
+		// WHEN
+		const result = await testSubject(USERNAME, { months: 1 });
+
+		// THEN
+		expect(result.fromCache).toBe(1);
+		expect(result.fromNetwork).toBe(0);
+		expect(result.games.map((game) => game.id)).toEqual(["cached"]);
+	});
+
+	it("propagates a chess.com error without using the cache", async () => {
+		// GIVEN
+		useFakeClock();
+		writeCachedGames(USERNAME, FAKE_MONTH, [rawGame("cached")]);
+		const error = new ChessComError("No player with that username on chess.com.", 404);
+		vi.spyOn(clientModule, "fetchArchives").mockRejectedValue(error);
+		const testSubject = syncGames;
+
+		// WHEN
+		const attempt = testSubject(USERNAME, { months: 1 });
+
+		// THEN
+		await expect(attempt).rejects.toBe(error);
+	});
+
+	it("propagates an AbortError from the archives call", async () => {
+		// GIVEN
+		useFakeClock();
+		writeCachedGames(USERNAME, FAKE_MONTH, [rawGame("cached")]);
+		const abortError = Object.assign(new Error("aborted"), { name: "AbortError" });
+		vi.spyOn(clientModule, "fetchArchives").mockRejectedValue(abortError);
+		const testSubject = syncGames;
+
+		// WHEN
+		const attempt = testSubject(USERNAME, { months: 1 });
+
+		// THEN
+		await expect(attempt).rejects.toBe(abortError);
+	});
+
+	it("propagates the archives error when the signal was aborted", async () => {
+		// GIVEN
+		useFakeClock();
+		const controller = new AbortController();
+		const error = new Error("socket closed");
+		vi.spyOn(clientModule, "fetchArchives").mockImplementation(() => {
+			controller.abort(error);
+			return Promise.reject(error);
+		});
+		const testSubject = syncGames;
+
+		// WHEN
+		const attempt = testSubject(USERNAME, { signal: controller.signal });
+
+		// THEN
+		await expect(attempt).rejects.toBe(error);
 	});
 });
 
