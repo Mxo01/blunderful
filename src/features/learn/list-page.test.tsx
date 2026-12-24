@@ -16,6 +16,10 @@ vi.mock("@/lib/learn/lessons", async (importOriginal) => {
 	return { ...actual, LESSONS: lessonsBox.current };
 });
 
+vi.mock("./daily-puzzle", () => ({
+	DailyPuzzleSection: () => <section aria-label="Daily puzzle" />
+}));
+
 vi.mock("./lesson-preview", () => ({
 	LessonPreview: () => null
 }));
@@ -311,6 +315,7 @@ describe("LearnListPage", () => {
 		expect(testSubject.getByRole("heading", { level: 1 })).toHaveTextContent("Learn the basics");
 		expect(testSubject.getByRole("heading", { level: 2 })).toHaveTextContent("More basics");
 		expect(testSubject.getByText(/Short interactive lessons/)).toBeInTheDocument();
+		expect(testSubject.getByRole("region", { name: "Daily puzzle" })).toBeInTheDocument();
 
 		// THEN the pieces link carries its label without an icon
 		const piecesLink = testSubject.getByRole("link", { name: "Meet the pieces" });

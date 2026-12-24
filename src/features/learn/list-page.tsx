@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { LESSONS } from "@/lib/learn/lessons";
 import type { Lesson } from "@/lib/learn/types";
 import { cn } from "@/lib/utils";
+import { DailyPuzzleSection } from "./daily-puzzle";
 import { LessonPreview } from "./lesson-preview";
 import { CARD_HOVER_SHADOW_CLASS, STAGGER } from "./motion";
 
@@ -420,6 +421,8 @@ export function LearnListPage() {
 					</Reveal>
 				</div>
 
+				<DailyPuzzleSection />
+
 				{lessons.length === 0 ? (
 					<div className="mt-8">
 						<EmptyState
@@ -429,7 +432,10 @@ export function LearnListPage() {
 						/>
 					</div>
 				) : (
-					<section className="mt-6 flex min-w-0 flex-col gap-4 sm:mt-8">
+					<section
+						id="basics"
+						className="mt-6 flex min-w-0 scroll-mt-4 flex-col gap-4 sm:mt-8"
+					>
 						<div className="flex items-center justify-between gap-3">
 							<h2 className="text-lg font-semibold tracking-tight">More basics</h2>
 							<div className="flex items-center gap-3 sm:gap-1.5">
